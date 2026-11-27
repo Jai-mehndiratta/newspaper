@@ -361,8 +361,8 @@ def _pdf_cache_headers(doc: dict, v: str | None) -> dict[str, str]:
     return {"Cache-Control": cc, "ETag": etag_val}
 
 
-@app.get("/api/pdfs/{doc_id}/view.pdf")
-@app.get("/api/pdfs/{doc_id}/view")
+@app.api_route("/api/pdfs/{doc_id}/view.pdf", methods=["GET", "HEAD"])
+@app.api_route("/api/pdfs/{doc_id}/view", methods=["GET", "HEAD"])
 async def view_pdf(doc_id: int, v: str | None = Query(default=None)):
     doc, path = _resolve_pdf(doc_id)
     name = doc.get("file_name") or path.name
@@ -375,12 +375,13 @@ async def view_pdf(doc_id: int, v: str | None = Query(default=None)):
     )
 
 
-@app.get("/api/pdfs/{doc_id}/download.pdf")
-@app.get("/api/pdfs/{doc_id}/download")
-async def download_pdf(doc_id: int, v: str | None = Query(default=None)):
+@app.api_route("/api/pdfs/{doc_id}/download.pdf", methods=["GET", "HEAD"])
+@app.api_route("/api/pdfs/{doc_id}/download", methods=["GET", "HEAD"])
+async def download_pdf(request: Request, doc_id: int, v: str | None = Query(default=None)):
     doc, path = _resolve_pdf(doc_id)
-    store.increment_downloads(doc_id)
-    _invalidate_stand_cache()
+    if request.method == "GET":
+        store.increment_downloads(doc_id)
+        _invalidate_stand_cache()
     name = doc.get("file_name") or path.name
     return FileResponse(
         path,
