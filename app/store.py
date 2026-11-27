@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS documents (
     download_count INTEGER DEFAULT 0,
     snippet       TEXT,
     saved_path    TEXT,
+    r2_key        TEXT,
     status        TEXT NOT NULL DEFAULT 'new',
     error         TEXT,
     source        TEXT,
@@ -46,6 +47,7 @@ _MIGRATIONS = [
     ("edition_date", "ALTER TABLE documents ADD COLUMN edition_date TEXT"),
     ("page_count", "ALTER TABLE documents ADD COLUMN page_count INTEGER DEFAULT 0"),
     ("download_count", "ALTER TABLE documents ADD COLUMN download_count INTEGER DEFAULT 0"),
+    ("r2_key", "ALTER TABLE documents ADD COLUMN r2_key TEXT"),
 ]
 
 _lock = threading.Lock()
@@ -162,7 +164,7 @@ def insert_document(doc: dict) -> tuple[int | None, bool]:
         "channel_id", "channel_title", "message_id", "message_date", "file_unique_id",
         "file_name", "file_size", "publication", "editions", "editorial", "score",
         "issue_date", "edition_date", "page_count", "download_count",
-        "snippet", "saved_path", "status", "error", "source", "created_at",
+        "snippet", "saved_path", "r2_key", "status", "error", "source", "created_at",
     ]
     values = []
     for f in fields:
@@ -193,7 +195,7 @@ _COLUMNS = {
     "channel_id", "channel_title", "message_id", "message_date", "file_unique_id",
     "file_name", "file_size", "publication", "editions", "editorial", "score",
     "issue_date", "edition_date", "page_count", "download_count",
-    "snippet", "saved_path", "status", "error", "source",
+    "snippet", "saved_path", "r2_key", "status", "error", "source",
 }
 
 
@@ -259,12 +261,13 @@ def increment_downloads(row_id: int) -> None:
 
 
 def purge_other_days(keep_date: str) -> dict:
-    """Remove rows and PDF files not belonging to `keep_date` (YYYY-MM-DD)."""
+    """Remove rows, local PDF files, and R2 objects not belonging to `keep_date` (YYYY-MM-DD)."""
     removed_rows = 0
     removed_files = 0
+    stale_r2_keys: list[str] = []
     with _lock, connect() as conn:
         stale = conn.execute(
-            "SELECT id, saved_path FROM documents WHERE COALESCE(edition_date, issue_date, '') != ?",
+            "SELECT id, saved_path, r2_key FROM documents WHERE COALESCE(edition_date, issue_date, '') != ?",
             (keep_date,),
         ).fetchall()
         for r in stale:
@@ -277,6 +280,8 @@ def purge_other_days(keep_date: str) -> dict:
                         removed_files += 1
                     except Exception:
                         pass
+            if r["r2_key"]:
+                stale_r2_keys.append(r["r2_key"])
             conn.execute("DELETE FROM documents WHERE id=?", (r["id"],))
             removed_rows += 1
         keep_paths = {
@@ -284,6 +289,13 @@ def purge_other_days(keep_date: str) -> dict:
             for r in conn.execute("SELECT saved_path FROM documents WHERE saved_path IS NOT NULL").fetchall()
             if r["saved_path"]
         }
+    if stale_r2_keys and settings.has_r2:
+        try:
+            from . import r2
+
+            r2.delete_keys(stale_r2_keys)
+        except Exception:
+            pass
     if settings.pdf_dir.exists():
         for f in list(settings.pdf_dir.rglob("*.pdf")):
             if str(f.resolve()) not in keep_paths:

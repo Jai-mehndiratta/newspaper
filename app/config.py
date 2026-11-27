@@ -63,8 +63,22 @@ class Settings:
     download_concurrency: int = 3
     include_supplements: bool = False
     max_file_mb: int = 200
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
+    r2_keep_local: bool = False
     wanted: list[str] = field(default_factory=list)
     editions: list[str] = field(default_factory=lambda: ["Delhi", "Mumbai"])
+
+    @property
+    def has_r2(self) -> bool:
+        return bool(
+            self.r2_account_id
+            and self.r2_access_key_id
+            and self.r2_secret_access_key
+            and self.r2_bucket
+        )
 
     @property
     def pdf_dir(self) -> Path:
@@ -128,6 +142,11 @@ def _build() -> Settings:
         download_concurrency=max(1, int(os.environ.get("DOWNLOAD_CONCURRENCY") or 3)),
         include_supplements=_parse_bool(os.environ.get("INCLUDE_SUPPLEMENTS", "false"), False),
         max_file_mb=int(os.environ.get("MAX_FILE_MB") or 200),
+        r2_account_id=os.environ.get("R2_ACCOUNT_ID", "").strip(),
+        r2_access_key_id=os.environ.get("R2_ACCESS_KEY_ID", "").strip(),
+        r2_secret_access_key=os.environ.get("R2_SECRET_ACCESS_KEY", "").strip(),
+        r2_bucket=os.environ.get("R2_BUCKET", "").strip(),
+        r2_keep_local=_parse_bool(os.environ.get("R2_KEEP_LOCAL", "false"), False),
         wanted=_csv(
             "WANTED",
             "The Hindu,Indian Express,Economic Times,Times of India,Financial Express,"

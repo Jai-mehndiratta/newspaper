@@ -12,9 +12,9 @@ from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 
-from . import backfill, matcher, pipeline, store
+from . import backfill, matcher, pipeline, r2, store
 from .botapi import Bot, notify_owner
 from .config import IST, settings, today_ist
 
@@ -185,6 +185,7 @@ async def health() -> dict:
         "ok": True,
         "bot": settings.has_bot,
         "user_session": settings.has_user_session,
+        "r2": settings.has_r2,
         "channels": len(settings.channels),
         "today_ist": cur,
         "rolling_today_only": settings.rolling_today_only,
@@ -281,7 +282,9 @@ async def api_stand() -> JSONResponse:
         if r.get("status") not in ("saved", "no_text"):
             continue
         sp = r.get("saved_path")
-        if not sp or not Path(sp).exists():
+        has_r2_obj = bool(r.get("r2_key") and settings.has_r2)
+        has_local = bool(sp and Path(sp).exists())
+        if not has_r2_obj and not has_local:
             continue
         pub = r.get("publication")
         if not pub:
@@ -294,7 +297,7 @@ async def api_stand() -> JSONResponse:
             "id": r["id"],
             "cache_key": f"{ed_date}-{uid}",
             "file_name": r.get("file_name") or f"{pub}.pdf",
-            "file_size": r.get("file_size") or Path(sp).stat().st_size,
+            "file_size": r.get("file_size") or (Path(sp).stat().st_size if has_local else 0),
             "page_count": r.get("page_count") or 0,
             "editions": eds,
             "edition_label": _edition_label(r),
@@ -347,9 +350,13 @@ async def api_stand() -> JSONResponse:
     return JSONResponse(payload, headers={"Cache-Control": stand_cc})
 
 
-def _resolve_pdf(doc_id: int) -> tuple[dict, Path]:
+def _resolve_pdf(doc_id: int) -> tuple[dict, Path | None]:
     doc = store.get_document(doc_id)
-    if not doc or not doc.get("saved_path"):
+    if not doc:
+        raise HTTPException(404, "PDF not found")
+    if doc.get("r2_key") and settings.has_r2:
+        return doc, None
+    if not doc.get("saved_path"):
         raise HTTPException(404, "PDF not found")
     path = Path(doc["saved_path"])
     if not path.exists():
@@ -367,7 +374,10 @@ def _pdf_cache_headers(doc: dict, v: str | None) -> dict[str, str]:
 @app.api_route("/api/pdfs/{doc_id}/view", methods=["GET", "HEAD"])
 async def view_pdf(doc_id: int, v: str | None = Query(default=None)):
     doc, path = _resolve_pdf(doc_id)
-    name = doc.get("file_name") or path.name
+    name = doc.get("file_name") or (path.name if path else "newspaper.pdf")
+    if path is None:
+        url = r2.presigned_url(doc["r2_key"], name, inline=True, expires_in=600)
+        return RedirectResponse(url=url, status_code=302, headers={"Cache-Control": "no-store"})
     return FileResponse(
         path,
         media_type="application/pdf",
@@ -384,7 +394,10 @@ async def download_pdf(request: Request, doc_id: int, v: str | None = Query(defa
     if request.method == "GET":
         store.increment_downloads(doc_id)
         _invalidate_stand_cache()
-    name = doc.get("file_name") or path.name
+    name = doc.get("file_name") or (path.name if path else "newspaper.pdf")
+    if path is None:
+        url = r2.presigned_url(doc["r2_key"], name, inline=False, expires_in=300)
+        return RedirectResponse(url=url, status_code=302, headers={"Cache-Control": "no-store"})
     return FileResponse(
         path,
         media_type="application/pdf",

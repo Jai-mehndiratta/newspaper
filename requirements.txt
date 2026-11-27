@@ -5,3 +5,4 @@ pypdf==5.1.0
 telethon==1.38.1
 cryptg==0.6.1
 pikepdf==10.18.2
+boto3==1.44.12

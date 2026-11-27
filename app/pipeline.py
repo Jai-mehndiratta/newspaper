@@ -8,7 +8,7 @@ from typing import Any
 
 from pypdf import PdfReader
 
-from . import store
+from . import r2, store
 from .config import settings, today_ist
 from .matcher import classify
 
@@ -67,22 +67,35 @@ def _finalize_record(
     saved_path: Path | None,
     match,
 ) -> dict:
+    ed_date = meta.get("edition_date") or match.issue_date or today_ist().isoformat()
     meta.update(
         publication=match.publication,
         editions=match.editions,
         editorial=match.editorial,
         score=match.score,
         issue_date=match.issue_date,
-        edition_date=meta.get("edition_date") or match.issue_date or today_ist().isoformat(),
+        edition_date=ed_date,
         page_count=pages,
         snippet=_snippet(text),
     )
     if saved_path is not None:
-        meta["saved_path"] = str(saved_path)
         try:
             meta["file_size"] = saved_path.stat().st_size
         except OSError:
             pass
+        if settings.has_r2:
+            try:
+                key = r2.object_key(
+                    ed_date, match.publication, meta.get("file_name") or saved_path.name, int(meta["message_id"])
+                )
+                r2.upload_file(saved_path, key)
+                meta["r2_key"] = key
+                if not settings.r2_keep_local:
+                    saved_path.unlink(missing_ok=True)
+                    saved_path = None
+            except Exception as exc:
+                log.warning("R2 upload failed, keeping local file: %s", exc)
+        meta["saved_path"] = str(saved_path) if saved_path is not None else None
 
     if not text:
         status = "no_text"  # scanned PDF: no text layer, would need OCR
