@@ -18,7 +18,7 @@ services:
       - key: SYNC_INTERVAL_MINUTES
         value: "10"
       - key: DOWNLOAD_CONCURRENCY
-        value: "2"
+        value: "1"
       - key: INCLUDE_SUPPLEMENTS
         value: "false"
       - key: EDITIONS

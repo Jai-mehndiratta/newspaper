@@ -140,7 +140,9 @@ def slugify(text: str, limit: int = 60) -> str:
 
 
 def _lossless_compact(data: bytes) -> bytes:
-    """Losslessly re-pack PDF object/flate streams via pikepdf; keep original unless strictly smaller."""
+    """Losslessly re-pack small PDFs via pikepdf; skip >15 MB to stay safe on 512 MB RAM."""
+    if len(data) > 15 * 1024 * 1024:
+        return data
     try:
         from io import BytesIO
         import pikepdf
@@ -151,7 +153,6 @@ def _lossless_compact(data: bytes) -> bytes:
                 buf,
                 compress_streams=True,
                 object_stream_mode=pikepdf.ObjectStreamMode.generate,
-                linearize=True,
             )
         comp = buf.getvalue()
         return comp if 0 < len(comp) < len(data) else data
@@ -175,23 +176,23 @@ def save_pdf_file(src_path: Path, publication: str | None, filename: str, messag
     if target.exists() and target.stat().st_size != orig_size:
         target = folder / f"{target.stem}__{message_id}.pdf"
 
-    comp_tmp = src_path.with_suffix(".compact.pdf")
-    try:
-        with pikepdf.open(src_path) as pdf:
-            pdf.save(
-                comp_tmp,
-                compress_streams=True,
-                object_stream_mode=pikepdf.ObjectStreamMode.generate,
-                linearize=True,
-            )
-        if 0 < comp_tmp.stat().st_size < orig_size:
-            shutil.move(str(comp_tmp), str(target))
-            src_path.unlink(missing_ok=True)
-            return target
-    except Exception:
-        pass
-    finally:
-        comp_tmp.unlink(missing_ok=True)
+    if orig_size <= 15 * 1024 * 1024:
+        comp_tmp = src_path.with_suffix(".compact.pdf")
+        try:
+            with pikepdf.open(src_path) as pdf:
+                pdf.save(
+                    comp_tmp,
+                    compress_streams=True,
+                    object_stream_mode=pikepdf.ObjectStreamMode.generate,
+                )
+            if 0 < comp_tmp.stat().st_size < orig_size:
+                shutil.move(str(comp_tmp), str(target))
+                src_path.unlink(missing_ok=True)
+                return target
+        except Exception:
+            pass
+        finally:
+            comp_tmp.unlink(missing_ok=True)
 
     shutil.move(str(src_path), str(target))
     return target
