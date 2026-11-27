@@ -95,6 +95,8 @@ async def _backfill_task(since: str | None, until: str | None, channels: list[st
             _state["last_sync"] = datetime.now(IST).isoformat(timespec="seconds")
             _state["last_error"] = None
             _invalidate_stand_cache()
+            if settings.has_r2:
+                await asyncio.to_thread(store.backup_snapshot_to_r2, today_ist().isoformat())
             seen = result["seen"]
             if result["lines"]:
                 body = (
@@ -118,6 +120,10 @@ async def _scheduler_loop() -> None:
     interval = settings.sync_interval_minutes * 60
     last_day = today_ist().isoformat()
     if settings.rolling_today_only:
+        if settings.has_r2 and not store.rows(edition_date=last_day):
+            if await asyncio.to_thread(store.restore_snapshot_from_r2, last_day):
+                _invalidate_stand_cache()
+                log.info("restored %s index snapshot from R2 (%d docs)", last_day, len(store.rows(edition_date=last_day)))
         store.purge_other_days(last_day)
         if settings.has_user_session and settings.channels and not store.rows(edition_date=last_day):
             log.info("empty shelf for %s on boot — triggering initial sync", last_day)

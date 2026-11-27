@@ -5,6 +5,7 @@ import json
 import re
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -57,12 +58,20 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def connect() -> sqlite3.Connection:
+@contextmanager
+def connect():
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(settings.db_path, check_same_thread=False, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db() -> None:
@@ -74,6 +83,54 @@ def init_db() -> None:
         for col, ddl in _MIGRATIONS:
             if col not in existing:
                 conn.execute(ddl)
+
+
+def backup_snapshot_to_r2(edition_date: str) -> bool:
+    """Snapshot SQLite index safely via sqlite3.backup() and upload to R2."""
+    if not settings.has_r2 or not settings.db_path.exists():
+        return False
+    from . import r2
+
+    snap = settings.data_dir / "_tmp" / f"index_{edition_date}.db"
+    snap.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with _lock, connect() as src:
+            dst = sqlite3.connect(snap)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        r2.upload_file(snap, f"index/{edition_date}.db", content_type="application/octet-stream")
+        return True
+    except Exception:
+        return False
+    finally:
+        snap.unlink(missing_ok=True)
+
+
+def restore_snapshot_from_r2(edition_date: str) -> bool:
+    """Restore today's SQLite index from R2 if local DB is empty after a restart."""
+    if not settings.has_r2:
+        return False
+    from . import r2
+
+    snap = settings.data_dir / "_tmp" / f"restore_{edition_date}.db"
+    try:
+        if not r2.download_file(f"index/{edition_date}.db", snap):
+            return False
+        with _lock:
+            for ext in ("", "-wal", "-shm"):
+                p = Path(str(settings.db_path) + ext)
+                if p.exists():
+                    p.unlink(missing_ok=True)
+            settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+            snap.replace(settings.db_path)
+        init_db()
+        return True
+    except Exception:
+        return False
+    finally:
+        snap.unlink(missing_ok=True)
 
 
 def slugify(text: str, limit: int = 60) -> str:

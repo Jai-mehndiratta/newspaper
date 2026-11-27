@@ -50,15 +50,37 @@ def object_key(edition_date: str, publication: str | None, filename: str, messag
     return f"pdfs/{edition_date}/{pub}/{message_id}_{name}"
 
 
-def upload_file(local_path: Path, key: str) -> str:
+def upload_file(local_path: Path, key: str, content_type: str = "application/pdf") -> str:
     client = get_client()
     client.upload_file(
         str(local_path),
         settings.r2_bucket,
         key,
-        ExtraArgs={"ContentType": "application/pdf"},
+        ExtraArgs={"ContentType": content_type},
     )
     return key
+
+
+def download_file(key: str, dest_path: Path) -> bool:
+    """Download an object from R2 to `dest_path`. Returns False if missing."""
+    from botocore.exceptions import ClientError
+
+    client = get_client()
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest_path.with_suffix(".r2tmp")
+    try:
+        client.download_file(settings.r2_bucket, key, str(tmp))
+        tmp.replace(dest_path)
+        return True
+    except ClientError as exc:
+        tmp.unlink(missing_ok=True)
+        code = (exc.response or {}).get("Error", {}).get("Code", "")
+        if code in ("404", "NoSuchKey"):
+            return False
+        raise
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def presigned_url(key: str, filename: str, inline: bool = False, expires_in: int = 300) -> str:
