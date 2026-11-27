@@ -258,6 +258,7 @@ async def run_backfill(
     targets: list[str] | None = None,
     join_addlist: bool = False,
     concurrency: int | None = None,
+    on_processed=None,
 ) -> dict:
     if not settings.has_user_session:
         raise RuntimeError("TELEGRAM_SESSION / API_ID / API_HASH are not configured")
@@ -367,6 +368,8 @@ async def run_backfill(
                 seen["errors"] += 1
                 return
             result = await asyncio.to_thread(pipeline.process_file, meta, saved_tmp, "backfill")
+            if on_processed is not None:
+                on_processed()
             if (result.get("match") or {}).get("matched"):
                 seen["matched"] += 1
             line = _report_line(result, meta)

@@ -588,7 +588,9 @@
       const syncTxt = document.getElementById("sync-text");
       if (standData.sync_running) {
         dot.classList.add("syncing");
-        syncTxt.textContent = "SYNCING NOW…";
+        syncTxt.textContent = standData.available_count > 0
+          ? `UPDATING (${standData.available_count}/${standData.total_publications} READY)`
+          : "FETCHING TODAY'S PAPERS…";
       } else {
         dot.classList.remove("syncing");
         syncTxt.textContent = standData.last_sync_ist ? `SYNCED ${standData.last_sync_ist}` : "READY";
@@ -753,6 +755,7 @@
       });
     }
 
+    let refreshTimer = null;
     async function loadStand() {
       try {
         const res = await fetch("/api/stand");
@@ -760,6 +763,10 @@
         render();
       } catch (err) {
         console.error(err);
+      } finally {
+        clearTimeout(refreshTimer);
+        const delay = (standData && standData.sync_running) ? 8000 : 120000;
+        refreshTimer = setTimeout(loadStand, delay);
       }
     }
 
@@ -810,7 +817,6 @@
     document.getElementById("admin-status-btn").onclick = () => adminCall("/admin/status", "GET");
 
     loadStand();
-    setInterval(loadStand, 120000);
   </script>
 </body>
 </html>

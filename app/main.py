@@ -90,6 +90,7 @@ async def _backfill_task(since: str | None, until: str | None, channels: list[st
                 since=date.fromisoformat(since) if since else None,
                 until=date.fromisoformat(until) if until else None,
                 targets=channels,
+                on_processed=_invalidate_stand_cache,
             )
             _state["last_sync"] = datetime.now(IST).isoformat(timespec="seconds")
             _state["last_error"] = None
@@ -261,8 +262,9 @@ def _uploaded_ist(row: dict) -> str | None:
 @app.get("/api/stand")
 async def api_stand() -> JSONResponse:
     now_mono = _time.monotonic()
+    stand_cc = "no-cache" if _state["backfill"] else "public, max-age=30"
     if _stand_cache["payload"] is not None and now_mono < _stand_cache["expires"]:
-        return JSONResponse(_stand_cache["payload"], headers={"Cache-Control": "public, max-age=30"})
+        return JSONResponse(_stand_cache["payload"], headers={"Cache-Control": stand_cc})
 
     now_ist = datetime.now(IST)
     cur_date = now_ist.date()
@@ -342,7 +344,7 @@ async def api_stand() -> JSONResponse:
     }
     _stand_cache["payload"] = payload
     _stand_cache["expires"] = now_mono + 60.0
-    return JSONResponse(payload, headers={"Cache-Control": "public, max-age=30"})
+    return JSONResponse(payload, headers={"Cache-Control": stand_cc})
 
 
 def _resolve_pdf(doc_id: int) -> tuple[dict, Path]:

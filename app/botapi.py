@@ -83,8 +83,7 @@ def _split(text: str, size: int) -> list[str]:
 
 
 async def notify_owner(text: str) -> None:
-    if not settings.owner_chat_id:
-        log.info("OWNER_CHAT_ID not set, digest suppressed: %s", text[:200])
+    if not settings.has_bot or not settings.owner_chat_id:
         return
     try:
         await Bot().send_message(settings.owner_chat_id, text)
