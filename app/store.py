@@ -92,6 +92,7 @@ def _lossless_compact(data: bytes) -> bytes:
                 buf,
                 compress_streams=True,
                 object_stream_mode=pikepdf.ObjectStreamMode.generate,
+                linearize=True,
             )
         comp = buf.getvalue()
         return comp if 0 < len(comp) < len(data) else data
@@ -122,6 +123,7 @@ def save_pdf_file(src_path: Path, publication: str | None, filename: str, messag
                 comp_tmp,
                 compress_streams=True,
                 object_stream_mode=pikepdf.ObjectStreamMode.generate,
+                linearize=True,
             )
         if 0 < comp_tmp.stat().st_size < orig_size:
             shutil.move(str(comp_tmp), str(target))

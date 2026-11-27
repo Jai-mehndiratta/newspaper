@@ -5,11 +5,13 @@ import asyncio
 import html
 import json
 import logging
+import time as _time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 
 from . import backfill, matcher, pipeline, store
@@ -21,12 +23,18 @@ log = logging.getLogger("app")
 
 _STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
 _sync_lock = asyncio.Lock()
+_stand_cache: dict = {"expires": 0.0, "payload": None}
 _state: dict = {
     "backfill": False,
     "pending": False,
     "last_sync": None,
     "last_error": None,
 }
+
+
+def _invalidate_stand_cache() -> None:
+    _stand_cache["expires"] = 0.0
+    _stand_cache["payload"] = None
 
 
 def _require_admin(token: str | None) -> None:
@@ -85,6 +93,7 @@ async def _backfill_task(since: str | None, until: str | None, channels: list[st
             )
             _state["last_sync"] = datetime.now(IST).isoformat(timespec="seconds")
             _state["last_error"] = None
+            _invalidate_stand_cache()
             seen = result["seen"]
             if result["lines"]:
                 body = (
@@ -164,6 +173,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="The Morning Stand", lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.get("/health")
@@ -249,7 +259,11 @@ def _uploaded_ist(row: dict) -> str | None:
 
 
 @app.get("/api/stand")
-async def api_stand() -> dict:
+async def api_stand() -> JSONResponse:
+    now_mono = _time.monotonic()
+    if _stand_cache["payload"] is not None and now_mono < _stand_cache["expires"]:
+        return JSONResponse(_stand_cache["payload"], headers={"Cache-Control": "public, max-age=30"})
+
     now_ist = datetime.now(IST)
     cur_date = now_ist.date()
     cur_iso = cur_date.isoformat()
@@ -272,8 +286,11 @@ async def api_stand() -> dict:
             continue
         grouped.setdefault(pub, [])
         eds = json.loads(r.get("editions") or "[]")
+        ed_date = r.get("edition_date") or r.get("issue_date") or cur_iso
+        uid = r.get("file_unique_id") or str(r["id"])
         item = {
             "id": r["id"],
+            "cache_key": f"{ed_date}-{uid}",
             "file_name": r.get("file_name") or f"{pub}.pdf",
             "file_size": r.get("file_size") or Path(sp).stat().st_size,
             "page_count": r.get("page_count") or 0,
@@ -309,7 +326,7 @@ async def api_stand() -> dict:
         except Exception:
             last_sync_ist = _state["last_sync"]
 
-    return {
+    payload = {
         "today_ist": cur_iso,
         "date_long": f"{now_ist.strftime('%A').upper()}, {now_ist.day} {now_ist.strftime('%B %Y').upper()}",
         "date_short": f"{now_ist.strftime('%a').upper()}, {now_ist.day} {now_ist.strftime('%b').upper()}",
@@ -323,6 +340,9 @@ async def api_stand() -> dict:
         "total_mb": round(total_bytes / 1_048_576, 1),
         "publications": publications,
     }
+    _stand_cache["payload"] = payload
+    _stand_cache["expires"] = now_mono + 60.0
+    return JSONResponse(payload, headers={"Cache-Control": "public, max-age=30"})
 
 
 def _resolve_pdf(doc_id: int) -> tuple[dict, Path]:
@@ -335,8 +355,15 @@ def _resolve_pdf(doc_id: int) -> tuple[dict, Path]:
     return doc, path
 
 
+def _pdf_cache_headers(doc: dict, v: str | None) -> dict[str, str]:
+    etag_val = f'"{doc.get("edition_date") or ""}-{doc.get("file_unique_id") or doc["id"]}"'
+    cc = "public, max-age=86400, immutable" if v else "public, max-age=3600"
+    return {"Cache-Control": cc, "ETag": etag_val}
+
+
+@app.get("/api/pdfs/{doc_id}/view.pdf")
 @app.get("/api/pdfs/{doc_id}/view")
-async def view_pdf(doc_id: int):
+async def view_pdf(doc_id: int, v: str | None = Query(default=None)):
     doc, path = _resolve_pdf(doc_id)
     name = doc.get("file_name") or path.name
     return FileResponse(
@@ -344,19 +371,31 @@ async def view_pdf(doc_id: int):
         media_type="application/pdf",
         filename=name,
         content_disposition_type="inline",
+        headers=_pdf_cache_headers(doc, v),
     )
 
 
+@app.get("/api/pdfs/{doc_id}/download.pdf")
 @app.get("/api/pdfs/{doc_id}/download")
-async def download_pdf(doc_id: int):
+async def download_pdf(doc_id: int, v: str | None = Query(default=None)):
     doc, path = _resolve_pdf(doc_id)
     store.increment_downloads(doc_id)
+    _invalidate_stand_cache()
     name = doc.get("file_name") or path.name
     return FileResponse(
         path,
         media_type="application/pdf",
         filename=name,
+        headers=_pdf_cache_headers(doc, v),
     )
+
+
+@app.post("/api/pdfs/{doc_id}/track")
+async def track_pdf_download(doc_id: int) -> dict:
+    if store.get_document(doc_id):
+        store.increment_downloads(doc_id)
+        _invalidate_stand_cache()
+    return {"ok": True}
 
 
 @app.post("/admin/backfill")

@@ -532,12 +532,28 @@
       return `${(bytes / 1048576).toFixed(1)} MB`;
     }
 
+    function pdfUrl(doc, mode) {
+      const v = encodeURIComponent(doc.cache_key || doc.id);
+      return `/api/pdfs/${doc.id}/${mode}.pdf?v=${v}`;
+    }
+
+    function trackDownload(doc) {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(`/api/pdfs/${doc.id}/track`);
+      } else {
+        fetch(`/api/pdfs/${doc.id}/track`, { method: "POST", keepalive: true }).catch(() => {});
+      }
+      setTimeout(loadStand, 1200);
+    }
+
     function openReader(doc, pubName) {
       document.getElementById("reader-title").textContent = pubName;
       document.getElementById("reader-sub").textContent =
         `${doc.edition_label} · ${doc.page_count || "?"} pages · ${fmtSize(doc.file_size)}`;
-      document.getElementById("reader-download").href = `/api/pdfs/${doc.id}/download`;
-      document.getElementById("reader-frame").src = `/api/pdfs/${doc.id}/view`;
+      const dl = document.getElementById("reader-download");
+      dl.href = pdfUrl(doc, "download");
+      dl.onclick = () => trackDownload(doc);
+      document.getElementById("reader-frame").src = pdfUrl(doc, "view");
       document.getElementById("reader-modal").classList.add("open");
     }
 
@@ -610,8 +626,8 @@
         const dlBtn = document.createElement("a");
         dlBtn.className = "btn btn-secondary";
         dlBtn.textContent = "↓ DOWNLOAD PDF";
-        dlBtn.href = `/api/pdfs/${leadDoc.id}/download`;
-        dlBtn.onclick = () => setTimeout(loadStand, 1200);
+        dlBtn.href = pdfUrl(leadDoc, "download");
+        dlBtn.onclick = () => trackDownload(leadDoc);
 
         leadActions.append(readBtn, dlBtn);
         if (leadPub.items.length > 1) {
@@ -726,8 +742,8 @@
         dBtn.className = "btn btn-primary btn-sm" + (doc ? "" : " disabled");
         dBtn.textContent = "↓ PDF";
         if (doc) {
-          dBtn.href = `/api/pdfs/${doc.id}/download`;
-          dBtn.onclick = () => setTimeout(loadStand, 1200);
+          dBtn.href = pdfUrl(doc, "download");
+          dBtn.onclick = () => trackDownload(doc);
         }
 
         btns.append(rBtn, dBtn);
@@ -794,7 +810,7 @@
     document.getElementById("admin-status-btn").onclick = () => adminCall("/admin/status", "GET");
 
     loadStand();
-    setInterval(loadStand, 30000);
+    setInterval(loadStand, 120000);
   </script>
 </body>
 </html>
