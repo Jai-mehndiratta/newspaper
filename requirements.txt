@@ -1,0 +1,7 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+httpx==0.28.1
+pypdf==5.1.0
+telethon==1.38.1
+cryptg==0.6.1
+pikepdf==10.18.2

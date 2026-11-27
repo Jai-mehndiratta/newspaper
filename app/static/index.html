@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Morning Stand — Today's Newspapers</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=UnifrakturMaguntia&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #f3ede1;
+      --paper-card: #f8f4eb;
+      --paper-inset: #eee6d6;
+      --ink: #1e1b18;
+      --muted: #6b6257;
+      --rule: #c8bfae;
+      --crimson: #a83226;
+      --green: #146b4b;
+      --mono: 'IBM Plex Mono', ui-monospace, monospace;
+      --sans: 'Archivo', system-ui, sans-serif;
+      --serif: 'Playfair Display', Georgia, serif;
+      --blackletter: 'UnifrakturMaguntia', Georgia, serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(rgba(30, 27, 24, 0.035) 1px, transparent 0),
+        radial-gradient(rgba(30, 27, 24, 0.025) 1px, transparent 0);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 22px 48px; }
+
+    /* Top utility strip */
+    .utility {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px;
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--muted);
+      padding-bottom: 12px;
+    }
+    .utility-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill-box {
+      border: 1px solid var(--ink); background: var(--paper-card);
+      color: var(--ink); padding: 4px 10px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .pill-dark {
+      background: var(--ink); color: var(--paper); border: 1px solid var(--ink);
+      padding: 4px 12px; font-weight: 600; cursor: pointer; font-family: var(--mono);
+      font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    }
+    .pill-dark:hover { background: #332e29; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
+    .dot.syncing { background: #d46b1e; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    /* Masthead */
+    .masthead {
+      border-top: 2px solid var(--ink);
+      border-bottom: 3px double var(--ink);
+      padding: 18px 0 14px;
+      display: grid; grid-template-columns: 150px 1fr 150px;
+      align-items: center; gap: 16px;
+    }
+    .mast-box {
+      border: 1px solid var(--ink); padding: 8px 10px;
+      font-family: var(--mono); font-size: 10px; line-height: 1.45;
+      letter-spacing: 0.07em; text-transform: uppercase; text-align: center;
+      background: var(--paper-card);
+    }
+    .mast-center { text-align: center; }
+    .mast-title-row {
+      display: inline-flex; align-items: center; justify-content: center; gap: 14px;
+    }
+    .crest { color: var(--crimson); font-size: 20px; user-select: none; }
+    h1.mast-title {
+      font-family: var(--blackletter); font-weight: 400;
+      font-size: clamp(36px, 5vw, 58px); line-height: 1.02; margin: 0;
+      letter-spacing: 0.01em;
+    }
+    .mast-sub {
+      margin-top: 8px; font-family: var(--mono); font-size: 10.5px;
+      letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+    }
+    .mast-sub strong { color: var(--crimson); font-weight: 600; }
+
+    /* Filter strip */
+    .filter-strip {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px;
+      padding: 12px 0; border-bottom: 1.5px solid var(--ink);
+    }
+    .filter-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .strip-label {
+      font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--muted); margin-right: 4px;
+    }
+    .day-badge {
+      background: var(--ink); color: var(--paper);
+      padding: 5px 11px; text-align: center; font-family: var(--mono);
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
+    }
+    .day-badge .live-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; }
+    .tab-btn {
+      border: 1px solid var(--rule); background: var(--paper-card);
+      color: var(--ink); padding: 5px 12px; cursor: pointer;
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .tab-btn.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .search-box {
+      border: 1px solid var(--ink); background: var(--paper-card);
+      padding: 5px 10px; font-family: var(--mono); font-size: 11.5px;
+      color: var(--ink); width: 210px; outline: none;
+    }
+
+    /* Hero section */
+    .hero {
+      display: grid; grid-template-columns: 1.2fr 0.88fr; gap: 28px;
+      padding: 24px 0 26px; border-bottom: 1.5px solid var(--ink);
+    }
+    .hero-left { border-right: 1px solid var(--rule); padding-right: 28px; }
+    .kicker {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--crimson); font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    /* Miniature front-page graphic */
+    .frontpage-frame {
+      border: 1.5px solid var(--ink); background: #fbf8f1;
+      padding: 12px; box-shadow: 4px 4px 0 rgba(30, 27, 24, 0.1);
+      position: relative;
+    }
+    .frontpage-frame.compact { padding: 8px; box-shadow: none; border-width: 1px; }
+    .fp-mast {
+      text-align: center; font-family: var(--serif); font-weight: 800;
+      font-size: 20px; border-bottom: 2px solid var(--ink); padding-bottom: 4px;
+      margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .compact .fp-mast { font-size: 13px; padding-bottom: 3px; margin-bottom: 6px; border-bottom-width: 1.5px; }
+    .fp-cols { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 10px; }
+    .compact .fp-cols { gap: 6px; }
+    .fp-photo { height: 76px; margin-bottom: 7px; opacity: 0.92; }
+    .compact .fp-photo { height: 42px; margin-bottom: 5px; }
+    .fp-bar { height: 3px; margin: 5px 0; background: var(--ink); }
+    .compact .fp-bar { height: 2px; margin: 3px 0; }
+    .fp-lines {
+      height: 74px;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(30, 27, 24, 0.28) 0px,
+        rgba(30, 27, 24, 0.28) 2px,
+        transparent 2px,
+        transparent 6px
+      );
+    }
+    .compact .fp-lines {
+      height: 44px;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(30, 27, 24, 0.25) 0px,
+        rgba(30, 27, 24, 0.25) 1.5px,
+        transparent 1.5px,
+        transparent 4.5px
+      );
+    }
+
+    .lead-title {
+      font-family: var(--serif); font-size: clamp(28px, 3vw, 38px);
+      font-weight: 800; margin: 16px 0 4px; line-height: 1.08;
+    }
+    .lead-meta {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--muted); line-height: 1.6;
+    }
+    .lead-meta strong { color: var(--crimson); }
+    .lead-actions {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 15px; font-family: var(--mono); font-size: 11px;
+      font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+      border: 1.5px solid var(--ink); cursor: pointer; text-decoration: none;
+    }
+    .btn-primary { background: var(--ink); color: var(--paper); }
+    .btn-primary:hover { background: #352f29; }
+    .btn-secondary { background: var(--paper-card); color: var(--ink); }
+    .btn-secondary:hover { background: var(--paper-inset); }
+    .btn-sm { padding: 6px 10px; font-size: 10.5px; border-width: 1px; }
+    .btn:disabled, .btn.disabled {
+      opacity: 0.45; cursor: not-allowed; pointer-events: none;
+    }
+
+    /* Stand Index */
+    .index-head {
+      display: flex; justify-content: space-between; align-items: baseline;
+      border-bottom: 1.5px solid var(--ink); padding-bottom: 8px; margin-bottom: 8px;
+    }
+    .index-head h2 {
+      margin: 0; font-family: var(--serif); font-size: 18px; font-weight: 700;
+      letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .index-head span { font-family: var(--mono); font-size: 11px; color: var(--crimson); font-weight: 600; }
+    .index-list { list-style: none; margin: 0; padding: 0; }
+    .index-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6.5px 2px; border-bottom: 1px dashed var(--rule);
+      font-size: 13px; cursor: pointer;
+    }
+    .index-item:hover { background: rgba(30, 27, 24, 0.035); }
+    .index-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+    .swatch { width: 8px; height: 8px; flex-shrink: 0; }
+    .index-stat { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+    .index-stat.ok { color: var(--green); font-weight: 600; }
+    .index-stat.wait { color: var(--crimson); font-weight: 600; }
+
+    .stats-grid {
+      margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr;
+      border: 1.5px solid var(--ink); background: var(--paper-card);
+    }
+    .stat-cell { padding: 11px 14px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+    .stat-cell:nth-child(2n) { border-right: none; }
+    .stat-cell:nth-child(n+3) { border-bottom: none; }
+    .stat-val { font-family: var(--serif); font-size: 24px; font-weight: 800; line-height: 1.1; }
+    .stat-lbl {
+      margin-top: 4px; font-family: var(--mono); font-size: 10px;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+    }
+
+    /* Racks Grid */
+    .racks-head {
+      display: flex; justify-content: space-between; align-items: baseline;
+      padding: 22px 0 14px;
+    }
+    .racks-title { display: flex; align-items: baseline; gap: 12px; }
+    .racks-title .kicker { margin: 0; }
+    .racks-title h2 {
+      margin: 0; font-family: var(--serif); font-size: 24px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.02em;
+    }
+    .racks-count { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px;
+    }
+    .card {
+      border: 1.5px solid var(--ink); background: var(--paper-card);
+      padding: 13px; box-shadow: 3px 3px 0 rgba(30, 27, 24, 0.12);
+      display: flex; flex-direction: column; justify-content: space-between;
+      position: relative;
+    }
+    .card.awaiting {
+      border-style: dashed; border-color: var(--rule);
+      box-shadow: none; opacity: 0.82; background: #f5f0e5;
+    }
+    .card-title {
+      font-family: var(--serif); font-size: 20px; font-weight: 800;
+      text-align: center; margin: 0 0 4px; line-height: 1.15;
+    }
+    .card-sub {
+      font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.07em;
+      text-transform: uppercase; color: var(--muted); text-align: center;
+      padding-bottom: 8px; border-bottom: 1px solid var(--rule); margin-bottom: 9px;
+    }
+    .ed-pills {
+      display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; margin-bottom: 8px;
+    }
+    .ed-pill {
+      border: 1px solid var(--rule); background: var(--paper);
+      font-family: var(--mono); font-size: 9.5px; padding: 2px 7px;
+      text-transform: uppercase; cursor: pointer; color: var(--muted);
+    }
+    .ed-pill.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+    .stamp {
+      position: absolute; top: 44%; left: 50%;
+      transform: translate(-50%, -50%) rotate(-9deg);
+      border: 2px solid var(--crimson); color: var(--crimson);
+      background: rgba(248, 244, 235, 0.94);
+      padding: 4px 10px; font-family: var(--mono); font-size: 11px;
+      font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+      text-align: center; pointer-events: none; z-index: 2;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+    .card-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule);
+    }
+    .card-size { font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.3; }
+    .card-btns { display: flex; gap: 5px; }
+
+    /* Footer */
+    footer {
+      margin-top: 34px; padding-top: 12px; border-top: 1.5px solid var(--ink);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    footer a { color: var(--crimson); text-decoration: none; font-weight: 600; cursor: pointer; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(20, 17, 14, 0.72);
+      display: none; align-items: center; justify-content: center; z-index: 50;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--paper); border: 2px solid var(--ink);
+      width: min(1080px, 100%); height: min(90vh, 860px);
+      display: flex; flex-direction: column;
+      box-shadow: 8px 8px 0 rgba(0,0,0,0.28);
+    }
+    .modal.small { width: min(560px, 100%); height: auto; max-height: 88vh; overflow: auto; }
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; border-bottom: 1.5px solid var(--ink); background: var(--paper-card);
+    }
+    .modal-title { font-family: var(--serif); font-size: 18px; font-weight: 700; }
+    .modal-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+    .pdf-frame { width: 100%; height: 100%; border: 0; background: #2c2a27; }
+    .admin-body { padding: 16px; font-family: var(--mono); font-size: 12px; line-height: 1.55; }
+    .admin-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .admin-input {
+      flex: 1; min-width: 180px; border: 1px solid var(--ink); padding: 7px 10px;
+      background: var(--paper-card); font-family: var(--mono); font-size: 12px;
+    }
+    pre.admin-log {
+      background: #1e1b18; color: #ece4d4; padding: 10px; font-size: 11px;
+      overflow: auto; max-height: 240px; margin: 10px 0 0;
+    }
+
+    @media (max-width: 980px) {
+      .masthead { grid-template-columns: 1fr; text-align: center; }
+      .mast-box { display: none; }
+      .hero { grid-template-columns: 1fr; }
+      .hero-left { border-right: none; padding-right: 0; border-bottom: 1px solid var(--rule); padding-bottom: 22px; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .grid { grid-template-columns: 1fr; }
+      .search-box { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="utility">
+      <div id="date-banner">LOADING DATE · INDIA</div>
+      <div class="utility-right">
+        <span class="pill-box" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">CHECKING</span></span>
+        <span class="pill-box" id="clock-pill">--:--:-- IST</span>
+        <button class="pill-dark" id="open-admin-btn">ADMIN DESK →</button>
+      </div>
+    </div>
+
+    <header class="masthead">
+      <div class="mast-box" id="vol-box">VOL. —<br />MORNING<br />EDITION</div>
+      <div class="mast-center">
+        <div class="mast-title-row">
+          <span class="crest">❦</span>
+          <h1 class="mast-title">The Morning Stand</h1>
+          <span class="crest">❦</span>
+        </div>
+        <div class="mast-sub">
+          THE HINDU · INDIAN EXPRESS · TIMES OF INDIA · HINDUSTAN TIMES · ET · FE · BL · MINT · BS · JAGRAN · BHASKAR — <strong>READ &amp; DOWNLOAD</strong>
+        </div>
+      </div>
+      <div class="mast-box">TODAY ONLY<br />AUTO-SYNCED<br />FREE PDF</div>
+    </header>
+
+    <div class="filter-strip">
+      <div class="filter-left">
+        <span class="strip-label">HOLDING</span>
+        <span class="day-badge" id="day-badge"><span class="live-dot"></span><span id="day-badge-text">TODAY</span></span>
+        <button class="tab-btn active" data-filter="ALL">All Editions</button>
+        <button class="tab-btn" data-filter="Delhi">Delhi</button>
+        <button class="tab-btn" data-filter="Mumbai">Mumbai</button>
+        <button class="tab-btn" data-filter="English">English</button>
+        <button class="tab-btn" data-filter="Hindi">Hindi</button>
+      </div>
+      <input class="search-box" id="search-input" type="search" placeholder="Filter publication..." />
+    </div>
+
+    <section class="hero">
+      <div class="hero-left" id="lead-pane">
+        <div class="kicker">TODAY'S LEAD</div>
+        <div class="frontpage-frame">
+          <div class="fp-mast" id="lead-fp-mast">The Morning Stand</div>
+          <div class="fp-cols">
+            <div><div class="fp-photo" id="lead-fp-photo" style="background:#146b4b"></div><div class="fp-lines"></div></div>
+            <div><div class="fp-bar"></div><div class="fp-lines"></div><div class="fp-bar"></div><div class="fp-lines"></div></div>
+            <div><div class="fp-lines"></div><div class="fp-bar"></div><div class="fp-lines"></div></div>
+          </div>
+        </div>
+        <h2 class="lead-title" id="lead-title">Loading today's lead…</h2>
+        <div class="lead-meta" id="lead-meta">Fetching latest editions from Telegram…</div>
+        <div class="lead-actions" id="lead-actions"></div>
+      </div>
+
+      <div>
+        <div class="index-head">
+          <h2>Stand Index</h2>
+          <span id="index-date-short">—</span>
+        </div>
+        <ul class="index-list" id="index-list"></ul>
+        <div class="stats-grid">
+          <div class="stat-cell"><div class="stat-val" id="stat-papers">0/12</div><div class="stat-lbl">Today's Papers</div></div>
+          <div class="stat-cell"><div class="stat-val" id="stat-editions">0</div><div class="stat-lbl">Editions Ready</div></div>
+          <div class="stat-cell"><div class="stat-val" id="stat-downloads">0</div><div class="stat-lbl">Downloads Today</div></div>
+          <div class="stat-cell"><div class="stat-val" id="stat-mb">0.0 MB</div><div class="stat-lbl">On The Shelf</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="racks-head">
+        <div class="racks-title">
+          <span class="kicker">THE RACKS</span>
+          <h2>All Papers</h2>
+        </div>
+        <div class="racks-count" id="racks-count">0 ON THE RACKS</div>
+      </div>
+      <div class="grid" id="racks-grid"></div>
+    </section>
+
+    <footer>
+      <div>THE MORNING STAND · ROLLING TODAY-ONLY EDITION (IST) · AUTO-SYNC EVERY <span id="footer-interval">10</span> MIN</div>
+      <div><a href="/report.md" target="_blank">RAW REPORT</a> · <a id="footer-admin-link">ADMIN DESK</a></div>
+    </footer>
+  </div>
+
+  <!-- PDF Reader Modal -->
+  <div class="modal-backdrop" id="reader-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="reader-title">Newspaper Reader</div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="reader-sub"></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <a class="btn btn-primary btn-sm" id="reader-download" href="#">↓ Download PDF</a>
+          <button class="btn btn-secondary btn-sm" id="reader-close">Close ✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <iframe class="pdf-frame" id="reader-frame" title="PDF Reader"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Desk Modal -->
+  <div class="modal-backdrop" id="admin-modal">
+    <div class="modal small">
+      <div class="modal-head">
+        <div class="modal-title">Admin Desk</div>
+        <button class="btn btn-secondary btn-sm" id="admin-close">Close ✕</button>
+      </div>
+      <div class="admin-body">
+        <div class="admin-row">
+          <input class="admin-input" id="admin-token-input" type="password" placeholder="X-Admin-Token" />
+          <button class="btn btn-primary btn-sm" id="admin-sync-btn">Sync Now</button>
+          <button class="btn btn-secondary btn-sm" id="admin-status-btn">Refresh Status</button>
+        </div>
+        <div>Next automatic fetch runs inside the server every <strong id="admin-interval">10</strong> min (IST today-only rolling window).</div>
+        <pre class="admin-log" id="admin-log">Enter ADMIN_TOKEN to view status or trigger a manual sync.</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const COLORS = {
+      "The Hindu": "#146b4b",
+      "Indian Express": "#b4232c",
+      "Times of India": "#1a2b44",
+      "Hindustan Times": "#9e2a2b",
+      "Economic Times": "#5e3a87",
+      "Financial Express": "#0f5499",
+      "Business Line": "#17694f",
+      "Mint": "#d46b1e",
+      "Business Standard": "#8b1e24",
+      "Dainik Jagran": "#b52b27",
+      "Dainik Bhaskar": "#1d4ed8",
+      "English Editorial": "#2d3748"
+    };
+
+    const EST = {
+      "The Hindu": "EST. 1878",
+      "Indian Express": "EST. 1932",
+      "Times of India": "EST. 1838",
+      "Hindustan Times": "EST. 1924",
+      "Economic Times": "EST. 1961",
+      "Financial Express": "EST. 1961",
+      "Business Line": "EST. 1994",
+      "Mint": "EST. 2007",
+      "Business Standard": "EST. 1975",
+      "Dainik Jagran": "EST. 1942",
+      "Dainik Bhaskar": "EST. 1958",
+      "English Editorial": "DAILY DIGEST"
+    };
+
+    let standData = null;
+    let activeFilter = "ALL";
+    let searchQuery = "";
+    const selectedEditionIdx = {};
+
+    function updateClock() {
+      const now = new Date();
+      const ist = new Date(now.getTime() + (330 + now.getTimezoneOffset()) * 60000);
+      const hh = String(ist.getHours()).padStart(2, "0");
+      const mm = String(ist.getMinutes()).padStart(2, "0");
+      const ss = String(ist.getSeconds()).padStart(2, "0");
+      document.getElementById("clock-pill").textContent = `${hh}:${mm}:${ss} IST`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function fmtSize(bytes) {
+      if (!bytes) return "0.0 MB";
+      return `${(bytes / 1048576).toFixed(1)} MB`;
+    }
+
+    function openReader(doc, pubName) {
+      document.getElementById("reader-title").textContent = pubName;
+      document.getElementById("reader-sub").textContent =
+        `${doc.edition_label} · ${doc.page_count || "?"} pages · ${fmtSize(doc.file_size)}`;
+      document.getElementById("reader-download").href = `/api/pdfs/${doc.id}/download`;
+      document.getElementById("reader-frame").src = `/api/pdfs/${doc.id}/view`;
+      document.getElementById("reader-modal").classList.add("open");
+    }
+
+    function pickDocForPub(pub) {
+      if (!pub.items || !pub.items.length) return null;
+      if (activeFilter === "Delhi" || activeFilter === "Mumbai") {
+        const match = pub.items.find(i => (i.editions || []).includes(activeFilter) || i.edition_label.toLowerCase().includes(activeFilter.toLowerCase()));
+        if (match) return match;
+      }
+      const idx = selectedEditionIdx[pub.publication] || 0;
+      return pub.items[Math.min(idx, pub.items.length - 1)];
+    }
+
+    function passesFilter(pub) {
+      if (searchQuery && !pub.publication.toLowerCase().includes(searchQuery)) return false;
+      if (activeFilter === "ALL") return true;
+      if (activeFilter === "Hindi") return pub.language === "Hindi" || pub.items.some(i => i.file_name.toLowerCase().includes("hindi"));
+      if (activeFilter === "English") return pub.language !== "Hindi";
+      return pub.items.length === 0 || pub.items.some(i => (i.editions || []).includes(activeFilter) || i.edition_label.toLowerCase().includes(activeFilter.toLowerCase()));
+    }
+
+    function render() {
+      if (!standData) return;
+      document.getElementById("date-banner").textContent = `${standData.date_long} · INDIA`;
+      document.getElementById("day-badge-text").textContent = standData.date_short;
+      document.getElementById("index-date-short").textContent = standData.date_short;
+      document.getElementById("vol-box").innerHTML = `IST · ${standData.today_ist}<br />MORNING<br />EDITION`;
+      document.getElementById("footer-interval").textContent = standData.sync_interval_minutes;
+      document.getElementById("admin-interval").textContent = standData.sync_interval_minutes;
+
+      const dot = document.getElementById("sync-dot");
+      const syncTxt = document.getElementById("sync-text");
+      if (standData.sync_running) {
+        dot.classList.add("syncing");
+        syncTxt.textContent = "SYNCING NOW…";
+      } else {
+        dot.classList.remove("syncing");
+        syncTxt.textContent = standData.last_sync_ist ? `SYNCED ${standData.last_sync_ist}` : "READY";
+      }
+
+      document.getElementById("stat-papers").textContent = `${standData.available_count}/${standData.total_publications}`;
+      document.getElementById("stat-editions").textContent = standData.editions_count;
+      document.getElementById("stat-downloads").textContent = standData.downloads_today;
+      document.getElementById("stat-mb").textContent = `${standData.total_mb.toFixed(1)} MB`;
+
+      // Lead paper
+      const leadPub = standData.publications.find(p => p.items.length > 0 && p.publication === (standData.lead_publication || "The Hindu"))
+        || standData.publications.find(p => p.items.length > 0)
+        || standData.publications[0];
+      const leadDoc = pickDocForPub(leadPub);
+      const leadColor = COLORS[leadPub.publication] || "#1e1b18";
+      document.getElementById("lead-fp-mast").textContent = leadPub.publication;
+      document.getElementById("lead-fp-mast").style.color = leadColor;
+      document.getElementById("lead-fp-photo").style.background = leadColor;
+      document.getElementById("lead-title").textContent = leadPub.publication;
+      document.getElementById("lead-title").style.color = leadColor;
+
+      const leadActions = document.getElementById("lead-actions");
+      leadActions.innerHTML = "";
+      if (leadDoc) {
+        document.getElementById("lead-meta").innerHTML =
+          `${leadDoc.edition_label} · <strong>${standData.date_long}</strong><br />` +
+          `${leadDoc.page_count || "—"} PAGES · ${fmtSize(leadDoc.file_size)} · SYNCED ${leadDoc.uploaded_ist || "TODAY"}`;
+
+        const readBtn = document.createElement("button");
+        readBtn.className = "btn btn-primary";
+        readBtn.textContent = "▤ READ THE EDITION";
+        readBtn.onclick = () => openReader(leadDoc, leadPub.publication);
+
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "btn btn-secondary";
+        dlBtn.textContent = "↓ DOWNLOAD PDF";
+        dlBtn.href = `/api/pdfs/${leadDoc.id}/download`;
+        dlBtn.onclick = () => setTimeout(loadStand, 1200);
+
+        leadActions.append(readBtn, dlBtn);
+        if (leadPub.items.length > 1) {
+          leadPub.items.forEach((it, idx) => {
+            const p = document.createElement("button");
+            p.className = "ed-pill" + ((selectedEditionIdx[leadPub.publication] || 0) === idx ? " active" : "");
+            p.textContent = it.edition_label;
+            p.onclick = () => { selectedEditionIdx[leadPub.publication] = idx; render(); };
+            leadActions.appendChild(p);
+          });
+        }
+      } else {
+        document.getElementById("lead-meta").innerHTML =
+          `<strong>${standData.date_long}</strong> · AWAITING FIRST UPLOAD FOR TODAY`;
+      }
+
+      // Stand index
+      const indexList = document.getElementById("index-list");
+      indexList.innerHTML = "";
+      standData.publications.forEach(pub => {
+        const li = document.createElement("li");
+        li.className = "index-item";
+        const color = COLORS[pub.publication] || "#1e1b18";
+        const doc = pickDocForPub(pub);
+        const statHtml = doc
+          ? `<span class="index-stat ok">${fmtSize(doc.file_size)}${doc.page_count ? ` · ${doc.page_count} PP` : ""}</span>`
+          : `<span class="index-stat wait">AWAITING</span>`;
+        li.innerHTML = `<span class="index-name"><span class="swatch" style="background:${color}"></span>${pub.publication}</span>${statHtml}`;
+        if (doc) {
+          li.onclick = () => {
+            standData.lead_publication = pub.publication;
+            render();
+            window.scrollTo({ top: 140, behavior: "smooth" });
+          };
+        }
+        indexList.appendChild(li);
+      });
+
+      // Racks grid
+      const grid = document.getElementById("racks-grid");
+      grid.innerHTML = "";
+      const visible = standData.publications.filter(passesFilter);
+      const readyVisible = visible.filter(p => p.items.length > 0).length;
+      document.getElementById("racks-count").textContent = `${readyVisible} OF ${visible.length} ON THE RACKS`;
+
+      visible.forEach(pub => {
+        const doc = pickDocForPub(pub);
+        const color = COLORS[pub.publication] || "#1e1b18";
+        const card = document.createElement("article");
+        card.className = "card" + (doc ? "" : " awaiting");
+
+        const title = document.createElement("h3");
+        title.className = "card-title";
+        title.style.color = color;
+        title.textContent = pub.publication;
+
+        const sub = document.createElement("div");
+        sub.className = "card-sub";
+        sub.textContent = `${doc ? doc.edition_label : "DELHI / MUMBAI"} · ${standData.date_short} · ${EST[pub.publication] || "DAILY"}`;
+
+        card.append(title, sub);
+
+        if (pub.items.length > 1) {
+          const pills = document.createElement("div");
+          pills.className = "ed-pills";
+          pub.items.forEach((it, idx) => {
+            const b = document.createElement("button");
+            b.className = "ed-pill" + ((selectedEditionIdx[pub.publication] || 0) === idx ? " active" : "");
+            b.textContent = it.edition_label;
+            b.onclick = () => { selectedEditionIdx[pub.publication] = idx; render(); };
+            pills.appendChild(b);
+          });
+          card.appendChild(pills);
+        }
+
+        const fp = document.createElement("div");
+        fp.className = "frontpage-frame compact";
+        fp.innerHTML = `
+          <div class="fp-mast" style="color:${color}">${pub.publication}</div>
+          <div class="fp-cols">
+            <div><div class="fp-photo" style="background:${color}"></div><div class="fp-lines"></div></div>
+            <div><div class="fp-bar"></div><div class="fp-lines"></div><div class="fp-bar"></div></div>
+            <div><div class="fp-lines"></div><div class="fp-bar"></div><div class="fp-lines"></div></div>
+          </div>
+        `;
+        card.appendChild(fp);
+
+        if (!doc) {
+          const stamp = document.createElement("div");
+          stamp.className = "stamp";
+          stamp.innerHTML = "AWAITING<br />UPLOAD";
+          card.appendChild(stamp);
+        }
+
+        const foot = document.createElement("div");
+        foot.className = "card-foot";
+        const sizeEl = document.createElement("div");
+        sizeEl.className = "card-size";
+        sizeEl.textContent = doc
+          ? `${fmtSize(doc.file_size)}${doc.page_count ? ` · ${doc.page_count} PP` : ""}`
+          : "CHECKING EVERY " + standData.sync_interval_minutes + "M";
+
+        const btns = document.createElement("div");
+        btns.className = "card-btns";
+
+        const rBtn = document.createElement("button");
+        rBtn.className = "btn btn-secondary btn-sm" + (doc ? "" : " disabled");
+        rBtn.textContent = "READ";
+        if (doc) rBtn.onclick = () => openReader(doc, pub.publication);
+
+        const dBtn = document.createElement("a");
+        dBtn.className = "btn btn-primary btn-sm" + (doc ? "" : " disabled");
+        dBtn.textContent = "↓ PDF";
+        if (doc) {
+          dBtn.href = `/api/pdfs/${doc.id}/download`;
+          dBtn.onclick = () => setTimeout(loadStand, 1200);
+        }
+
+        btns.append(rBtn, dBtn);
+        foot.append(sizeEl, btns);
+        card.appendChild(foot);
+        grid.appendChild(card);
+      });
+    }
+
+    async function loadStand() {
+      try {
+        const res = await fetch("/api/stand");
+        standData = await res.json();
+        render();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        render();
+      };
+    });
+
+    document.getElementById("search-input").oninput = (e) => {
+      searchQuery = e.target.value.trim().toLowerCase();
+      render();
+    };
+
+    document.getElementById("reader-close").onclick = () => {
+      document.getElementById("reader-modal").classList.remove("open");
+      document.getElementById("reader-frame").src = "about:blank";
+    };
+
+    const adminModal = document.getElementById("admin-modal");
+    const tokenInput = document.getElementById("admin-token-input");
+    tokenInput.value = localStorage.getItem("tms_admin_token") || "";
+
+    function openAdmin() { adminModal.classList.add("open"); }
+    document.getElementById("open-admin-btn").onclick = openAdmin;
+    document.getElementById("footer-admin-link").onclick = openAdmin;
+    document.getElementById("admin-close").onclick = () => adminModal.classList.remove("open");
+
+    async function adminCall(path, method = "GET") {
+      const tok = tokenInput.value.trim();
+      localStorage.setItem("tms_admin_token", tok);
+      const logEl = document.getElementById("admin-log");
+      logEl.textContent = "Running…";
+      try {
+        const res = await fetch(path, { method, headers: { "X-Admin-Token": tok } });
+        const txt = await res.text();
+        logEl.textContent = `HTTP ${res.status}\n` + txt;
+        loadStand();
+      } catch (e) {
+        logEl.textContent = String(e);
+      }
+    }
+
+    document.getElementById("admin-sync-btn").onclick = () => adminCall("/admin/backfill", "POST");
+    document.getElementById("admin-status-btn").onclick = () => adminCall("/admin/status", "GET");
+
+    loadStand();
+    setInterval(loadStand, 30000);
+  </script>
+</body>
+</html>

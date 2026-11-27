@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: morning-stand
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATA_DIR
+        value: /tmp/newspaper_data
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: ROLLING_TODAY_ONLY
+        value: "true"
+      - key: SYNC_INTERVAL_MINUTES
+        value: "10"
+      - key: DOWNLOAD_CONCURRENCY
+        value: "2"
+      - key: INCLUDE_SUPPLEMENTS
+        value: "false"
+      - key: EDITIONS
+        value: Delhi,Mumbai
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_API_ID
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: TELEGRAM_SESSION
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: OWNER_CHAT_ID
+        sync: false
+      - key: CHANNELS
+        sync: false
