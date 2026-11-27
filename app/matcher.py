@@ -16,7 +16,7 @@ ALIASES: dict[str, list[str]] = {
     "Financial Express": ["the financial express", "financial express", "financialexpress", "fe"],
     "Business Line": ["the hindu business line", "the business line", "business line", "businessline", "bl"],
     "Mint": ["the mint", "mint", "livemint", "live mint"],
-    "Business Standard": ["business standard", "businessstandard", "bs"],
+    "Business Standard": ["business standard", "businessstandard", "bs", "बिजनेस स्टैंडर्ड"],
     "Hindustan Times": ["hindustan times", "hindustantimes", "ht"],
     "Dainik Jagran": ["rashtriya dainik jagran", "dainik jagran", "jagran", "दैनिक जागरण", "dj"],
     "Dainik Bhaskar": ["dainik bhaskar", "bhaskar", "दैनिक भास्कर", "db"],
@@ -69,15 +69,15 @@ class Match:
 
 
 def normalise(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text or "")
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = unicodedata.normalize("NFKC", text or "")
+    text = "".join(ch for ch in text if not (0x0300 <= ord(ch) <= 0x036F))
     text = text.replace("\u2019", "'").replace("\u00ad", "").replace("_", " ")
-    text = re.sub(r"[^\w\s@&.'-]", " ", text)
+    text = re.sub(r"[^\w\u0900-\u097F\s@&.'-]", " ", text)
     return re.sub(r"\s+", " ", text).lower().strip()
 
 
 def _count(alias: str, haystack: str) -> int:
-    pattern = r"(?<![\w])" + re.escape(alias) + r"(?![\w])"
+    pattern = r"(?<![\w\u0900-\u097F])" + re.escape(alias) + r"(?![\w\u0900-\u097F])"
     return len(re.findall(pattern, haystack))
 
 

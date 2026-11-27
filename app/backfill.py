@@ -43,6 +43,18 @@ _NON_WANTED_PAPERS = (
     "hindustan hindi", "jansatta", "pioneer ", "tribune", "millennium post",
     "free press", "fpj ", "statesman", "asian age", "mumbai mirror", "ahmedabad mirror",
     "bangalore mirror", "the goan", "haribhumi", "nie ", "_nie_", "dc tabloid", "_dc_",
+    "daily vocabulary", "the telegraph", "newsweek", "moneyweek", "national geographic",
+    "cricket today", "review of books", "all about history", "discovery of bharat",
+    "enterprise it", "corporate tycoons", "yojana", "pratiyogita",
+)
+
+_NON_NEWS_CHANNELS = (
+    "international newspapers",
+    "magazine",
+    "magzine",
+    "cuet",
+    "newspaper words",
+    "study notes",
 )
 
 
@@ -74,8 +86,8 @@ def _should_skip_prefilter(meta: dict, since: date, until: date | None) -> str |
 
     if settings.wanted:
         ch_norm = matcher.normalise(meta.get("channel_title") or "")
-        if "international newspapers" in ch_norm:
-            return "international newspapers channel"
+        if any(bad in ch_norm for bad in _NON_NEWS_CHANNELS):
+            return "non-newspaper channel"
         if any(p in norm_fn for p in _NON_WANTED_PAPERS) and not matcher.classify("", fn).matched:
             return "non-wanted publication"
 
@@ -348,7 +360,12 @@ async def run_backfill(
                 seen["errors"] += 1
                 log.warning("failed reading %s: %s", title, exc)
 
-        to_download = candidates + [(meta, msg) for _, meta, msg in best_by_edition.values()]
+        # Download known matched newspapers FIRST (smallest first), then any ambiguous PDFs
+        matched_list = sorted(
+            [(meta, msg) for _, meta, msg in best_by_edition.values()],
+            key=lambda x: x[0].get("file_size") or 0,
+        )
+        to_download = matched_list + candidates
         total_mb = sum((m.get("file_size") or 0) for m, _ in to_download) / 1_048_576
         log.info(
             "selected %d PDFs (%.1f MB) from %d seen (%d skipped)",
