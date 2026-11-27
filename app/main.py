@@ -320,7 +320,7 @@ async def api_stand() -> JSONResponse:
     publications = []
     available_count = 0
     for pub in roster:
-        items = grouped.get(pub, [])
+        items = sorted(grouped.get(pub, []), key=lambda x: (x["edition_label"], x["file_name"]))
         if items:
             available_count += 1
         lang = "Hindi" if pub in ("Dainik Jagran", "Dainik Bhaskar") else "English"

@@ -137,8 +137,9 @@ def classify(text: str, filename: str = "") -> Match:
             in_name = _count(alias, name)
             in_body = _count(alias, body)
             if in_name:
-                fn_boost = 8.0 if canonical == "English Editorial" else 4.0
-                score += fn_boost * weight * min(in_name, 2)
+                fn_weight = 1.0 if alias in _ABBREVS else 1.2
+                fn_boost = 10.0 if canonical == "English Editorial" else 8.0
+                score += fn_boost * fn_weight * min(in_name, 2)
                 found.append(f"filename:{alias}")
             if in_body:
                 body_weight = 0.15 if alias in _ABBREVS else weight
@@ -157,12 +158,21 @@ def classify(text: str, filename: str = "") -> Match:
             result.score = scores[best]
             result.hits = hits[best]
 
+    # Edition classification: filename is authoritative; only inspect front-page header if filename omits edition
+    fn_editions = [ed for ed in settings.editions if _count(normalise(ed), name)]
+    if fn_editions:
+        result.editions = fn_editions
+    else:
+        head_body = normalise(text[:1500])
+        body_counts = [(ed, _count(normalise(ed), head_body)) for ed in settings.editions]
+        body_counts = [(ed, c) for ed, c in body_counts if c > 0]
+        if body_counts:
+            best_ed = max(body_counts, key=lambda x: x[1])[0]
+            result.editions = [best_ed]
+        else:
+            result.editions = []
+
     combined = f"{name} {body}"
-    found_editions = []
-    for edition in settings.editions:
-        if _count(normalise(edition), combined):
-            found_editions.append(edition)
-    result.editions = found_editions
     result.editorial = bool(
         re.search(r"(?<![\w])(editorial|edit page|opinion|op-ed)(?![\w])", combined)
     )
