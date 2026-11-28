@@ -18,7 +18,10 @@ ALIASES: dict[str, list[str]] = {
     "Mint": ["the mint", "mint", "livemint", "live mint"],
     "Business Standard": ["business standard", "businessstandard", "bs", "बिजनेस स्टैंडर्ड"],
     "Hindustan Times": ["hindustan times", "hindustantimes", "ht"],
-    "Dainik Jagran": ["rashtriya dainik jagran", "dainik jagran", "jagran", "दैनिक जागरण", "dj"],
+    "Dainik Jagran": [
+        "rashtriya dainik jagran", "dainik jagran", "jagran",
+        "दैनिक जागरण", "राष्ट्रीय जागरण", "जागरण", "dj",
+    ],
     "Dainik Bhaskar": ["dainik bhaskar", "bhaskar", "दैनिक भास्कर", "db"],
     "English Editorial": ["editorial", "editorials", "opinion", "op-ed", "op ed", "edit page"],
 }

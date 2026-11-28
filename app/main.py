@@ -21,7 +21,9 @@ from .config import IST, settings, today_ist
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("app")
 
-_STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_STATIC_INDEX = _STATIC_DIR / "index.html"
+_FAVICON_ICO = _STATIC_DIR / "favicon.ico"
 _sync_lock = asyncio.Lock()
 _stand_cache: dict = {"expires": 0.0, "payload": None}
 _state: dict = {
@@ -236,6 +238,17 @@ async def report_json() -> JSONResponse:
 async def report_md() -> str:
     _, md = store.build_report()
     return md
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    if _FAVICON_ICO.exists():
+        return FileResponse(
+            _FAVICON_ICO,
+            media_type="image/x-icon",
+            headers={"Cache-Control": "public, max-age=604800"},
+        )
+    raise HTTPException(404)
 
 
 @app.get("/", response_class=HTMLResponse)

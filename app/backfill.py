@@ -40,9 +40,9 @@ _NON_WANTED_PAPERS = (
     "the times uk", "the-times-uk", "i newspaper", "daily news", "ft uk", "ft me",
     "ft europe", "ft asia", "kurukshetra", "anandabazar", "eisamay", "lokmat",
     "loksatta", "mumbai samachar", "punjab kesari", "nbt ", "amar ujala",
-    "hindustan hindi", "jansatta", "pioneer ", "tribune", "millennium post",
+    "hindustan hindi", "hindustan delhi", "hindustan mumbai", "jansatta", "pioneer ", "tribune", "millennium post",
     "free press", "fpj ", "statesman", "asian age", "mumbai mirror", "ahmedabad mirror",
-    "bangalore mirror", "the goan", "haribhumi", "nie ", "_nie_", "dc tabloid", "_dc_",
+    "bangalore mirror", "the goan", "haribhumi", "हरिभूमि", "nie ", "_nie_", "dc tabloid", "_dc_",
     "daily vocabulary", "the telegraph", "newsweek", "moneyweek", "national geographic",
     "cricket today", "review of books", "all about history", "discovery of bharat",
     "enterprise it", "corporate tycoons", "yojana", "pratiyogita",
@@ -81,6 +81,8 @@ def _should_skip_prefilter(meta: dict, since: date, until: date | None) -> str |
             return "non-wanted city edition"
 
     if not settings.include_supplements:
+        if any(tok in words for tok in ("brunch", "lounge")):
+            return "supplement"
         if any(tok in words for tok in ("school", "city")) and "ht" in words:
             return "supplement"
 
