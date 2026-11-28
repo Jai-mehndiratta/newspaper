@@ -254,9 +254,15 @@ async def favicon():
 @app.get("/", response_class=HTMLResponse)
 async def root() -> HTMLResponse:
     if _STATIC_INDEX.exists():
-        return HTMLResponse(_STATIC_INDEX.read_text(encoding="utf-8"))
+        return HTMLResponse(
+            _STATIC_INDEX.read_text(encoding="utf-8"),
+            headers={"Cache-Control": "no-cache, must-revalidate"},
+        )
     _, md = store.build_report()
-    return HTMLResponse(f"<pre>{html.escape(md)}</pre>")
+    return HTMLResponse(
+        f"<pre>{html.escape(md)}</pre>",
+        headers={"Cache-Control": "no-cache, must-revalidate"},
+    )
 
 
 def _edition_label(row: dict) -> str:
