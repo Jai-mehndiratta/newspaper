@@ -1,0 +1,16 @@
+name = "morning-stand"
+main = "worker.js"
+compatibility_date = "2026-11-27"
+workers_dev = true
+
+[vars]
+# Replace with your Render web service URL (no trailing slash) before deploying:
+ORIGIN = "https://your-service.onrender.com"
+
+[triggers]
+# Pings /health every 10 minutes so Render's free tier does not spin down
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true
+head_sampling_rate = 1

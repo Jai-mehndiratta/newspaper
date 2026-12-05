@@ -10,3 +10,5 @@ testdata/
 *.db-shm
 *.session
 pdfs/
+.wrangler/
+cloudflare/.wrangler/

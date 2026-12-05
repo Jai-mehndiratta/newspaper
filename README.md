@@ -1,228 +1,153 @@
-# Newspaper PDF indexer — RESUME HERE
+# The Morning Stand — Automated Telegram Newspaper Stand
 
-Telegram → Render backend that pulls newspaper PDFs from your channels, reads the **first 2 pages**,
-and decides which publication / edition / date each one is. Matches are downloaded, indexed, and
-reported to you on Telegram.
-
-**Last updated:** 2026-11-27 · **State:** code complete, offline-tested, never run against live
-Telegram (no credentials yet).
+A self-hosted digital newsstand (**FastAPI + Telethon + Render + optional Cloudflare Worker & R2**) that monitors your Telegram newspaper channels, filters out junk/wrong editions *before* downloading, classifies publications and editions from filenames + the first 2 PDF pages, and presents today's newspapers in a clean browser reader.
 
 ---
 
-## 1. Where we stopped
+## Quick Start with an AI Agent (Recommended)
 
-Everything is built and the offline test passes. The only thing missing is **credentials and
-channel links**, then deploy.
+If you forked or cloned this repository and want an AI coding agent (Antigravity, Claude Code, Codex, Cursor, etc.) to set up and host everything for you:
 
-### Done
+1. Open this folder in your agent and tell it:
+   > **"Read `AGENTS.md` and deploy The Morning Stand using my Telegram, GitHub, Render, and Cloudflare accounts."**
+2. Provide your credentials only when prompted (`TELEGRAM_API_ID` / `TELEGRAM_API_HASH` from `my.telegram.org`, interactive OTP for `scripts/login.py`, `CHANNELS`, and Render/Cloudflare login).
 
-- [x] FastAPI service (`app/main.py`) with Telegram webhook ingest and report endpoints
-- [x] Bot API client — `getFile`, `sendMessage`, `setWebhook` (`app/botapi.py`)
-- [x] PDF first-2-pages text extraction + publication/edition/date classifier (`app/pipeline.py`, `app/matcher.py`)
-- [x] SQLite index + `data/pdfs/YYYY-MM/<publication>/` library + Markdown/JSON reports (`app/store.py`)
-- [x] Telethon history backfill since a date + fetch of >20 MB files (`app/backfill.py`)
-- [x] One-time session generator (`scripts/login.py`)
-- [x] Offline end-to-end test (`scripts/selftest.py`) — verified 2/3 correct matches
-- [x] `render.yaml` (web service + 10 GB disk at `/data`), `.env.example`, `.gitignore`
-- [x] Boot test: `/health`, webhook auth (403 on bad secret), 30 MB file queued as `needs_mtproto`, `/report.md`, `/admin/*` auth
-
-### Not done (needs you)
-
-- [ ] Channel links (`CHANNELS`)
-- [ ] Bot token from @BotFather
-- [ ] Bot added as **admin** in every channel
-- [ ] `api_id` / `api_hash` from my.telegram.org + session string from `scripts/login.py`
-- [ ] Your numeric user id (`OWNER_CHAT_ID`) for the Telegram digest
-- [ ] `SINCE_DATE` decision
-- [ ] Hindi editions: yes/no (decides whether OCR is needed)
-- [ ] Git repo + Render deploy
+See [`AGENTS.md`](AGENTS.md) for the exact step-by-step agent playbook and safety rules.
 
 ---
 
-## 2. Resume in 10 minutes
+## Features
 
-```powershell
-cd C:\Users\admin\Desktop\newspaper
-
-# 1. environment + dependencies (venv already exists, skip if present)
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-# 2. prove nothing is broken (no credentials needed, writes ./testdata then deletes it)
-.\.venv\Scripts\python.exe scripts\selftest.py
-```
-
-Then:
-
-```powershell
-# 3. config
-Copy-Item .env.example .env      # fill it in (see section 4)
-
-# 4. session string (asks for phone + login code + 2FA password)
-.\.venv\Scripts\python.exe scripts\login.py
-
-# 5. run locally
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
-#    http://127.0.0.1:8000/report.md   and   /health
-```
-
-Deploy:
-
-```powershell
-git init; git add .; git commit -m "telegram newspaper pdf indexer"
-# create an empty GitHub repo, then:
-git remote add origin https://github.com/<you>/<repo>.git
-git push -u origin main
-```
-
-On Render: **New → Blueprint → pick the repo**. `render.yaml` creates the service, the disk and
-generates `WEBHOOK_SECRET` + `ADMIN_TOKEN`. Fill the `sync: false` vars in the dashboard, deploy,
-then hit `/health` — `"bot": true, "user_session": true` means you're live.
+- **Rolling Today's Stand (`ROLLING_TODAY_ONLY=true`):** Automatically clears previous IST dates at midnight IST (`+05:30`) and keeps only today's issues fresh on screen.
+- **Pre-download smart filtering (`app/backfill.py`):**
+  - Skips non-wanted city editions (`EDITIONS=Delhi,Mumbai`), non-news/magazine channels, supplements (`INCLUDE_SUPPLEMENTS=false`), promo `*list.pdf` files, and oversized PDFs (`MAX_FILE_MB=200`) before downloading bytes.
+  - Deduplicates across multiple channels and picks the smallest clean copy per `(publication, edition, variant, date)`.
+- **Unicode + Hindi/English masthead matcher (`app/matcher.py`):** Supports superscript dates (`⁰⁵¹²²⁰²⁶`), short `dd-mm` dates, filename-first date precedence, and Devanagari titles (*Dainik Jagran*, *Dainik Bhaskar*).
+- **Fast incremental sync (`app/main.py`):** Concurrent channel scans with per-channel `min_id` highwater marks and adaptive polling (90s during `05:00–11:59 IST`, 3m otherwise).
+- **Zero-sleep Free Render + edge PDF cache (`cloudflare/`):** Optional Cloudflare Worker reverse proxy + `*/10 * * * *` cron trigger keeps Render Free awake and caches viewed PDFs at the edge.
 
 ---
 
-## 3. First live run (order matters)
+## Manual Setup (10 Minutes)
 
+### 1. Local install & offline verification
 ```bash
-# 1. make the bot an admin in each channel, send it a /start DM
-# 2. check the webhook registered
-curl https://<service>.onrender.com/health
-
-# 3. backfill history since your date
-curl -X POST -H "X-Admin-Token: $ADMIN_TOKEN" \
-  "https://<service>.onrender.com/admin/backfill?since=2026-01-01"
-
-# 4. download files the bot skips (>20 MB)
-curl -X POST -H "X-Admin-Token: $ADMIN_TOKEN" \
-  "https://<service>.onrender.com/admin/fetch-pending"
-
-# 5. read the findings
-curl "https://<service>.onrender.com/report.md"
-curl "https://<service>.onrender.com/admin/status"
+python -m venv .venv
+# Windows: .venv\Scripts\python.exe   |   macOS/Linux: .venv/bin/python
+<py> -m pip install -r requirements.txt
+<py> scripts/selftest.py
+<py> scripts/check_setup.py
 ```
 
-Backfill runs in the background and DMs you a summary at the end. Watch Render → Logs while it
-runs; a large channel takes a while.
+### 2. Telegram session setup
+1. Get `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` from [my.telegram.org](https://my.telegram.org) (*API development tools*).
+2. Copy `.env.example` to `.env` and fill in `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, and `CHANNELS` (e.g. a `t.me/addlist/<slug>`, `@channel`, or `t.me/<name>`).
+3. Run the interactive login once locally (prompts for phone, OTP code, and 2FA password):
+   ```bash
+   <py> scripts/login.py
+   ```
+   This saves your private `TELEGRAM_SESSION` and `OWNER_CHAT_ID` to `.env`.
+4. Run locally to verify:
+   ```bash
+   <py> -m uvicorn app.main:app --reload --port 8000
+   ```
+   Visit `http://127.0.0.1:8000/`, `/health`, and `/report.md`.
+
+> **Important:** Do not run your local `.env` session simultaneously while Render is actively syncing with the same `TELEGRAM_SESSION`—Telegram will revoke concurrent sessions on different IPs (`AuthKeyDuplicatedError`).
+
+### 3. Deploy to Render (`render.yaml`)
+1. Push your fork/clone to GitHub (**`.env` is gitignored — never commit secrets**).
+2. In Render: **New → Blueprint** → pick your repository.
+3. Fill in the `sync: false` environment variables in Render Dashboard:
+   - `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`
+   - `CHANNELS`
+   - `APP_BASE_URL` (`https://<your-render-service>.onrender.com`)
+   - Optional: `TELEGRAM_BOT_TOKEN`, `OWNER_CHAT_ID`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`
+4. Verify once live:
+   ```bash
+   <py> scripts/check_setup.py --url https://<your-render-service>.onrender.com
+   ```
+
+### 4. Deploy Cloudflare Worker (Recommended on Free Render)
+Render's Free plan sleeps after 15 minutes of inactivity and wipes `/tmp/newspaper_data` on restart. Deploy the Worker in `cloudflare/` to keep Render awake 24/7 (`*/10 * * * *`) and cache PDF views:
+
+1. Edit `cloudflare/wrangler.toml` and set `ORIGIN` to your Render URL:
+   ```toml
+   [vars]
+   ORIGIN = "https://<your-render-service>.onrender.com"
+   ```
+2. Deploy:
+   ```bash
+   cd cloudflare
+   npx wrangler login
+   npx wrangler deploy
+   ```
+3. Verify the Worker URL:
+   ```bash
+   <py> scripts/check_setup.py --url https://<your-worker>.<your-subdomain>.workers.dev
+   ```
 
 ---
 
-## 4. Environment variables
+## Repository Structure
 
-| Var | Required | Notes |
+```
+AGENTS.md                 AI-agent step-by-step deployment & troubleshooting guide
+app/
+  config.py               Environment configuration & IST helpers
+  matcher.py              Unicode/Devanagari normalisation, publication/edition/date scoring
+  backfill.py             MTProto pre-filter, dedupe, concurrent channel scanner & downloader
+  pipeline.py             First-2-page PDF extraction, classification, local/R2 storage
+  store.py                SQLite index, R2 snapshot backup/restore, Markdown/JSON report builder
+  botapi.py               Optional Telegram Bot API client (webhook & owner notifications)
+  main.py                 FastAPI app, adaptive internal scheduler, PDF reader & admin routes
+  r2.py                   Optional Cloudflare R2 (S3-compatible) storage client
+  static/                 Frontend HTML UI + Morning Stand favicon
+cloudflare/
+  worker.js               Reverse proxy + edge PDF cache + 10-min Render keepalive cron
+  wrangler.toml           Wrangler config + cron trigger (`*/10 * * * *`)
+scripts/
+  login.py                Generates TELEGRAM_SESSION StringSession locally
+  selftest.py             Zero-credential offline pipeline test
+  check_setup.py          Pre-flight env check & live deployment verifier
+render.yaml               Render Blueprint (Python 3.12.7 web service)
+.env.example              Template for all required and optional environment variables
+```
+
+---
+
+## Environment Variables
+
+| Variable | Required | Default / Notes |
 |---|---|---|
-| `TELEGRAM_BOT_TOKEN` | yes | @BotFather |
-| `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | yes (backfill) | my.telegram.org |
-| `TELEGRAM_SESSION` | yes (backfill) | from `scripts/login.py` — **full account access, secret** |
-| `APP_BASE_URL` | yes | `https://<service>.onrender.com`, used to register the webhook |
-| `WEBHOOK_SECRET` | yes | `A-Za-z0-9_-` only; generated by blueprint |
-| `ADMIN_TOKEN` | yes | protects `/admin/*`; generated by blueprint |
-| `OWNER_CHAT_ID` | recommended | your numeric id (printed by `login.py`) for digests |
-| `CHANNELS` | yes | `@name,t.me/name,t.me/c/1234567890` |
-| `SINCE_DATE` | yes | `YYYY-MM-DD`, backfill floor |
-| `DATA_DIR` | yes | `/data` on Render (the disk), `./data` locally |
-| `MAX_FILE_MB` | no | default 200 |
-| `WANTED` | no | comma-separated subset of publications |
-| `EDITIONS` | no | default `Delhi,Mumbai` |
+| `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | Yes | From `my.telegram.org` |
+| `TELEGRAM_SESSION` | Yes | Generated once via `scripts/login.py` (**keep secret**) |
+| `CHANNELS` | Yes | Comma-separated `@username`, `t.me/...`, `t.me/addlist/...`, or `t.me/c/<id>` |
+| `APP_BASE_URL` | Recommended | Your Render URL (`https://<service>.onrender.com`) |
+| `ADMIN_TOKEN` | Recommended | Protects `/admin/*` endpoints (auto-generated in `render.yaml`) |
+| `ROLLING_TODAY_ONLY` | No | `true` (purges old days at midnight IST) |
+| `SYNC_INTERVAL_MINUTES` | No | `2` in `render.yaml` (caps at `90s` in morning IST, `180s` rest of day) |
+| `DOWNLOAD_CONCURRENCY` | No | `3` in `render.yaml` |
+| `EDITIONS` | No | `Delhi,Mumbai` |
+| `WANTED` | No | 12 default publications (see `app/config.py`) |
+| `INCLUDE_SUPPLEMENTS` | No | `false` |
+| `MAX_FILE_MB` | No | `200` |
+| `R2_*` | No | Optional Cloudflare R2 storage (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_KEEP_LOCAL`) |
+| `TELEGRAM_BOT_TOKEN` / `OWNER_CHAT_ID` | No | Optional Bot webhook & Telegram sync summaries |
 
 ---
 
-## 5. Files
-
-```
-app/config.py     env config + tiny .env loader
-app/matcher.py    text normalisation, publication/edition/issue-date classification
-app/store.py      SQLite index, PDF library, report builder
-app/pipeline.py   shared ingest: dedupe → extract first 2 pages → classify → save → index
-app/botapi.py     async Bot API client
-app/backfill.py   Telethon history backfill + >20 MB fetch (also a CLI)
-app/main.py       FastAPI app: webhook + report/admin endpoints
-scripts/login.py        one-time session string
-scripts/selftest.py     offline end-to-end test
-render.yaml       Render blueprint (web + disk)
-```
-
-CLI alternative to the endpoint:
-
-```powershell
-.\.venv\Scripts\python.exe -m app.backfill --since 2026-01-01
-.\.venv\Scripts\python.exe -m app.backfill --pending
-```
-
----
-
-## 6. Detected publications
-
-| Publication | Aliases |
-|---|---|
-| The Hindu | the hindu |
-| Indian Express | the indian express |
-| Economic Times | economic times, ET |
-| Times of India | times of india, TOI |
-| Financial Express | financial express |
-| Business Line | the hindu business line |
-| Mint | mint, livemint |
-| Business Standard | business standard, BS |
-| Hindustan Times | hindustan times, HT |
-| Dainik Jagran | rashtriya/dainik jagran, दैनिक जागरण |
-| Dainik Bhaskar | dainik bhaskar, दैनिक भास्कर |
-| English Editorial | editorial / opinion / op-ed |
-
-Editions come from `EDITIONS`; the issue date is best-effort from page 1. Tune aliases in
-`app/matcher.py::ALIASES`, or narrow with `WANTED`.
-
----
-
-## 7. Endpoints
+## Endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | config sanity check |
-| GET | `/report.json` / `/report.md` | matched-by-publication + unmatched + problems |
-| GET | `/stats` | counts by publication / status |
-| POST | `/admin/backfill?since=YYYY-MM-DD` | start history scan |
-| POST | `/admin/fetch-pending` | fetch queued >20 MB files |
-| POST | `/admin/digest` | DM the current summary |
-| GET | `/admin/status` | running jobs + queue depth |
+| `GET` | `/` | Web UI (*The Morning Stand*) |
+| `GET` | `/api/stand` | Live JSON payload driving the frontend |
+| `GET` | `/api/pdfs/{id}/view.pdf` | Inline PDF viewer stream (or R2 redirect) |
+| `GET` | `/api/pdfs/{id}/download.pdf` | Attachment PDF download |
+| `GET` | `/report.md` / `/report.json` | Detailed diagnostic report (matched, `needs attention`, unmatched) |
+| `GET` | `/health` | Config & sync status JSON (also pinged by Cloudflare Cron) |
+| `POST` | `/admin/backfill` | Trigger sync manually (`X-Admin-Token`) |
+| `GET` | `/admin/status` | View sync state & DB counts (`X-Admin-Token`) |
 
-All `/admin/*` need `X-Admin-Token: $ADMIN_TOKEN` (or `?token=`).
-
----
-
-## 8. Known limits (why the architecture looks like this)
-
-1. **Bot API cannot read channel history** — forward-only from the day it's made admin. History is
-   the Telethon side's job.
-2. **Bot downloads cap at 20 MB** — bigger files are queued `needs_mtproto`; `/admin/fetch-pending`
-   downloads them through the user session (up to 2 GB).
-3. **Bots can't join `t.me/+…` invite links** — an admin must add the bot; join once with your
-   account for the backfill.
-4. **Scanned PDFs have no text layer** → status `no_text`, shown under *Needs attention*. No OCR yet.
-5. **Hindi e-papers often use legacy non-Unicode fonts** → garbled text, matching fails. Needs OCR.
-6. **Render free tier can't mount a disk** → Starter or higher, or everything is wiped on deploy.
-
----
-
-## 9. Troubleshooting
-
-| Symptom | Check |
-|---|---|
-| `/health` shows `bot: false` | `TELEGRAM_BOT_TOKEN` missing/typo |
-| `user_session: false` | one of `TELEGRAM_SESSION`, `API_ID`, `API_HASH` missing |
-| No new files ever appear | bot is not **admin** in the channel; check Render logs + `getWebhookInfo` |
-| Backfill: "cannot resolve" | invite link, or your account hasn't joined that channel |
-| Backfill: "session is not authorised" | regenerate with `scripts/login.py` (session can be revoked) |
-| Files all `no_text` | scanned PDFs → OCR needed |
-| `409 backfill already running` | wait, or restart the service |
-| `503 ADMIN_TOKEN not configured` | set `ADMIN_TOKEN` in Render env |
-
----
-
-## 10. Next decision
-
-Pick one after the first real run:
-
-- **A. Text extraction works** for your channels → just tune aliases/editions and keep going.
-- **B. Most files are `no_text` / Hindi garbled** → add Tesseract OCR (eng + hin) on the first 2
-  pages. Ready to build when you say so.
-
-Only pull from channels you're allowed to access; respect copyright and Telegram's terms.
+Respect Telegram's terms and only pull from channels you are authorized to access.
