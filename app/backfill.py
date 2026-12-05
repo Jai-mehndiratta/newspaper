@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import time as _time
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
@@ -46,6 +47,8 @@ _NON_WANTED_PAPERS = (
     "daily vocabulary", "the telegraph", "newsweek", "moneyweek", "national geographic",
     "cricket today", "review of books", "all about history", "discovery of bharat",
     "enterprise it", "corporate tycoons", "yojana", "pratiyogita",
+    "newspapers list", "newspaper list", "magazines list", "magazine list", "paid newspapers",
+    "daily guardian",
 )
 
 _NON_NEWS_CHANNELS = (
@@ -84,6 +87,8 @@ def _should_skip_prefilter(meta: dict, since: date, until: date | None) -> str |
         if any(tok in words for tok in ("brunch", "lounge")):
             return "supplement"
         if any(tok in words for tok in ("school", "city")) and "ht" in words:
+            return "supplement"
+        if "wealth" in words and "et" in words:
             return "supplement"
 
     if settings.wanted:
@@ -273,6 +278,8 @@ async def run_backfill(
     join_addlist: bool = False,
     concurrency: int | None = None,
     on_processed=None,
+    highwater: dict[int, int] | None = None,
+    quiet_until: dict[int, float] | None = None,
 ) -> dict:
     if not settings.has_user_session:
         raise RuntimeError("TELEGRAM_SESSION / API_ID / API_HASH are not configured")
@@ -310,57 +317,91 @@ async def run_backfill(
         entities, resolve_errors = await _resolve_targets(client, targets, join_addlist=join_addlist)
         seen["errors"] += resolve_errors
 
-        # Phase 1: scan message metadata and pick the smallest file per (publication, edition)
-        for entity in entities:
-            seen["channels"] += 1
-            title = getattr(entity, "title", None) or getattr(entity, "username", None) or getattr(entity, "id", "?")
-            try:
-                async for message in client.iter_messages(entity, offset_date=until_dt):
-                    if until_dt and message.date and message.date >= until_dt:
-                        continue
-                    if message.date and message.date < since_dt:
-                        break
-                    meta = _pdf_meta(message, entity)
-                    if not meta:
-                        continue
-                    seen["pdfs"] += 1
-                    fid = meta.get("file_unique_id") or ""
-                    if fid and (fid in seen_file_ids or store.find_by_file_id(fid)):
-                        seen["skipped"] += 1
-                        continue
-                    if store.find_by_message(int(meta["channel_id"]), int(meta["message_id"])):
-                        seen["skipped"] += 1
-                        continue
-                    if _should_skip_prefilter(meta, since, until):
-                        seen["skipped"] += 1
-                        continue
-                    if fid:
-                        seen_file_ids.add(fid)
-                    if max_bytes and (meta.get("file_size") or 0) > max_bytes:
-                        pipeline.register(meta, "too_large", f"over MAX_FILE_MB={settings.max_file_mb}")
-                        continue
-                    if until and since == until:
-                        meta["edition_date"] = since.isoformat()
+        now_mono = _time.monotonic()
+        scan_sem = asyncio.Semaphore(4)
 
-                    ed_key = _edition_key(meta, single_day=since.isoformat() if until and since == until else None)
-                    if ed_key is not None and ed_key in existing_editions:
-                        seen["skipped"] += 1
-                        continue
-                    size = meta.get("file_size") or 0
-                    if ed_key is None:
-                        candidates.append((meta, message))
-                    else:
-                        prev = best_by_edition.get(ed_key)
-                        if prev is None:
-                            best_by_edition[ed_key] = (size, meta, message)
-                        elif size and (prev[0] == 0 or size < prev[0]):
+        async def _scan_channel(entity) -> None:
+            cid = getattr(entity, "id", None)
+            title = getattr(entity, "title", None) or getattr(entity, "username", None) or cid or "?"
+            ch_norm = matcher.normalise(str(title))
+            if settings.wanted and any(bad in ch_norm for bad in _NON_NEWS_CHANNELS):
+                return
+            if quiet_until is not None and cid is not None and now_mono < quiet_until.get(cid, 0.0):
+                return
+
+            seen["channels"] += 1
+            min_id = highwater.get(cid, 0) if (highwater is not None and cid is not None) else 0
+            max_seen_id = min_id
+            got_any_since = False
+            latest_msg_dt = None
+            iter_kwargs: dict = {"offset_date": until_dt}
+            if min_id > 0:
+                iter_kwargs["min_id"] = min_id
+
+            try:
+                async with scan_sem:
+                    async for message in client.iter_messages(entity, **iter_kwargs):
+                        if message.id and message.id > max_seen_id:
+                            max_seen_id = message.id
+                        if message.date and latest_msg_dt is None:
+                            latest_msg_dt = message.date.astimezone(IST)
+                        if until_dt and message.date and message.date >= until_dt:
+                            continue
+                        if message.date and message.date < since_dt:
+                            break
+                        got_any_since = True
+                        meta = _pdf_meta(message, entity)
+                        if not meta:
+                            continue
+                        seen["pdfs"] += 1
+                        fid = meta.get("file_unique_id") or ""
+                        if fid and (fid in seen_file_ids or store.find_by_file_id(fid)):
                             seen["skipped"] += 1
-                            best_by_edition[ed_key] = (size, meta, message)
+                            continue
+                        if store.find_by_message(int(meta["channel_id"]), int(meta["message_id"])):
+                            seen["skipped"] += 1
+                            continue
+                        if _should_skip_prefilter(meta, since, until):
+                            seen["skipped"] += 1
+                            continue
+                        if fid:
+                            seen_file_ids.add(fid)
+                        if max_bytes and (meta.get("file_size") or 0) > max_bytes:
+                            pipeline.register(meta, "too_large", f"over MAX_FILE_MB={settings.max_file_mb}")
+                            continue
+                        if until and since == until:
+                            meta["edition_date"] = since.isoformat()
+
+                        ed_key = _edition_key(meta, single_day=since.isoformat() if until and since == until else None)
+                        if ed_key is not None and ed_key in existing_editions:
+                            seen["skipped"] += 1
+                            continue
+                        size = meta.get("file_size") or 0
+                        if ed_key is None:
+                            candidates.append((meta, message))
                         else:
-                            seen["skipped"] += 1
+                            prev = best_by_edition.get(ed_key)
+                            if prev is None:
+                                best_by_edition[ed_key] = (size, meta, message)
+                            elif size and (prev[0] == 0 or size < prev[0]):
+                                seen["skipped"] += 1
+                                best_by_edition[ed_key] = (size, meta, message)
+                            else:
+                                seen["skipped"] += 1
             except Exception as exc:
                 seen["errors"] += 1
                 log.warning("failed reading %s: %s", title, exc)
+                return
+
+            if highwater is not None and cid is not None and max_seen_id > 0:
+                highwater[cid] = max_seen_id
+            if quiet_until is not None and cid is not None and not got_any_since and min_id == 0:
+                # Channels inactive for >7 days only need a periodic check every 30 min
+                if latest_msg_dt is None or (since_dt - latest_msg_dt) > timedelta(days=7):
+                    quiet_until[cid] = now_mono + 1800.0
+
+        # Phase 1: scan active news channels concurrently
+        await asyncio.gather(*(_scan_channel(ent) for ent in entities))
 
         # Download known matched newspapers FIRST (smallest first), then any ambiguous PDFs
         matched_list = sorted(

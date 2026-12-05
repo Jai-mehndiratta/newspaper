@@ -5,7 +5,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from .config import settings
+from .config import settings, today_ist
 
 # canonical name -> aliases as they appear in mastheads and filenames
 ALIASES: dict[str, list[str]] = {
@@ -43,7 +43,10 @@ _DATE_PATTERNS = [
     (re.compile(rf"\b({_MONTH_ALT})\.?\s+(\d{{1,2}}),?\s+(\d{{4}})(?!\d)", re.I), "Mdy"),
     (re.compile(r"(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)"), "ymd"),
     (re.compile(r"(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)"), "dmy"),
+    (re.compile(r"(?<!\d)(\d{1})(\d{2})(20\d{2})(?!\d)"), "dmy"),
+    (re.compile(r"(?<!\d)(\d{2})(\d{1})(20\d{2})(?!\d)"), "dmy"),
 ]
+_SHORT_DM_PATTERN = re.compile(r"(?<![\d./~-])(\d{1,2})[./~-](\d{1,2})(?!(?:[./~-]?\d))")
 
 
 @dataclass
@@ -79,8 +82,15 @@ def normalise(text: str) -> str:
     return re.sub(r"\s+", " ", text).lower().strip()
 
 
-def _count(alias: str, haystack: str) -> int:
-    pattern = r"(?<![\w\u0900-\u097F])" + re.escape(alias) + r"(?![\w\u0900-\u097F])"
+def _count(alias: str, haystack: str, *, allow_digits: bool = False) -> int:
+    # Allow letters adjacent to digits in filenames or non-abbreviation aliases (e.g. 'जागरण04-12')
+    if allow_digits or alias not in _ABBREVS:
+        bound_l = r"(?<![a-zA-Z\u0900-\u097F])"
+        bound_r = r"(?![a-zA-Z\u0900-\u097F])"
+    else:
+        bound_l = r"(?<![\w\u0900-\u097F])"
+        bound_r = r"(?![\w\u0900-\u097F])"
+    pattern = bound_l + re.escape(alias) + bound_r
     return len(re.findall(pattern, haystack))
 
 
@@ -102,7 +112,7 @@ def wanted_aliases() -> dict[str, list[str]]:
     return selected or ALIASES
 
 
-def detect_issue_date(text: str) -> str | None:
+def detect_issue_date(text: str, *, allow_short: bool = False) -> str | None:
     clean = unicodedata.normalize("NFKD", text or "")
     for pattern, order in _DATE_PATTERNS:
         m = pattern.search(clean)
@@ -121,6 +131,16 @@ def detect_issue_date(text: str) -> str | None:
                 return f"{y:04d}-{mo:02d}-{d:02d}"
         except Exception:
             continue
+    if allow_short:
+        m = _SHORT_DM_PATTERN.search(clean)
+        if m:
+            try:
+                d, mo = int(m.group(1)), int(m.group(2))
+                y = today_ist().year
+                if 1 <= d <= 31 and 1 <= mo <= 12:
+                    return f"{y:04d}-{mo:02d}-{d:02d}"
+            except Exception:
+                pass
     return None
 
 
@@ -137,8 +157,8 @@ def classify(text: str, filename: str = "") -> Match:
         found: list[str] = []
         for alias in alias_list:
             weight = _WEIGHTS.get(alias, 1.0)
-            in_name = _count(alias, name)
-            in_body = _count(alias, body)
+            in_name = _count(alias, name, allow_digits=True)
+            in_body = _count(alias, body, allow_digits=False)
             if in_name:
                 fn_weight = 1.0 if alias in _ABBREVS else 1.2
                 fn_boost = 10.0 if canonical == "English Editorial" else 8.0
@@ -180,9 +200,9 @@ def classify(text: str, filename: str = "") -> Match:
         re.search(r"(?<![\w])(editorial|edit page|opinion|op-ed)(?![\w])", combined)
     )
     result.issue_date = (
-        detect_issue_date(text[:1500])
+        detect_issue_date(filename, allow_short=True)
+        or detect_issue_date(text[:1500])
         or detect_issue_date(text)
-        or detect_issue_date(filename)
         or None
     )
     return result

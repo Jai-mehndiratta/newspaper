@@ -767,10 +767,15 @@
         console.error(err);
       } finally {
         clearTimeout(refreshTimer);
-        const delay = (standData && standData.sync_running) ? 8000 : 120000;
-        refreshTimer = setTimeout(loadStand, delay);
+        const delay = (standData && standData.sync_running) ? 4000 : 15000;
+        if (!document.hidden) {
+          refreshTimer = setTimeout(loadStand, delay);
+        }
       }
     }
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) loadStand();
+    });
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.onclick = () => {

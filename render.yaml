@@ -16,9 +16,9 @@ services:
       - key: ROLLING_TODAY_ONLY
         value: "true"
       - key: SYNC_INTERVAL_MINUTES
-        value: "10"
+        value: "2"
       - key: DOWNLOAD_CONCURRENCY
-        value: "1"
+        value: "3"
       - key: INCLUDE_SUPPLEMENTS
         value: "false"
       - key: EDITIONS

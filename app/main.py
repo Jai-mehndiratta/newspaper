@@ -26,6 +26,8 @@ _STATIC_INDEX = _STATIC_DIR / "index.html"
 _FAVICON_ICO = _STATIC_DIR / "favicon.ico"
 _sync_lock = asyncio.Lock()
 _stand_cache: dict = {"expires": 0.0, "payload": None}
+_channel_highwater: dict[int, int] = {}
+_quiet_channels: dict[int, float] = {}
 _state: dict = {
     "backfill": False,
     "pending": False,
@@ -88,11 +90,14 @@ async def _backfill_task(since: str | None, until: str | None, channels: list[st
         try:
             from datetime import date
 
+            use_incremental = since is None and until is None and channels is None
             result = await backfill.run_backfill(
                 since=date.fromisoformat(since) if since else None,
                 until=date.fromisoformat(until) if until else None,
                 targets=channels,
                 on_processed=_invalidate_stand_cache,
+                highwater=_channel_highwater if use_incremental else None,
+                quiet_until=_quiet_channels if use_incremental else None,
             )
             _state["last_sync"] = datetime.now(IST).isoformat(timespec="seconds")
             _state["last_error"] = None
@@ -117,9 +122,16 @@ async def _backfill_task(since: str | None, until: str | None, channels: list[st
             _state["backfill"] = False
 
 
+def _effective_sync_seconds() -> int:
+    cfg = max(60, settings.sync_interval_minutes * 60)
+    hour = datetime.now(IST).hour
+    # Poll every 90s during morning paper drop (05:00-11:59 IST), 3m otherwise
+    cap = 90 if 5 <= hour < 12 else 180
+    return min(cfg, cap)
+
+
 async def _scheduler_loop() -> None:
     """Internal cron loop: keeps today's papers fresh and purges previous days at midnight IST."""
-    interval = settings.sync_interval_minutes * 60
     last_day = today_ist().isoformat()
     if settings.rolling_today_only:
         if settings.has_r2 and not store.rows(edition_date=last_day):
@@ -132,11 +144,13 @@ async def _scheduler_loop() -> None:
             asyncio.create_task(_backfill_task(None, None, None))
 
     while True:
-        await asyncio.sleep(interval)
+        await asyncio.sleep(_effective_sync_seconds())
         cur_day = today_ist().isoformat()
         if settings.rolling_today_only and cur_day != last_day:
             log.info("IST midnight rollover %s -> %s, purging stale days", last_day, cur_day)
             store.purge_other_days(cur_day)
+            _channel_highwater.clear()
+            _quiet_channels.clear()
             last_day = cur_day
         if settings.has_user_session and settings.channels and not _sync_lock.locked():
             asyncio.create_task(_backfill_task(None, None, None))
@@ -288,7 +302,7 @@ def _uploaded_ist(row: dict) -> str | None:
 @app.get("/api/stand")
 async def api_stand() -> JSONResponse:
     now_mono = _time.monotonic()
-    stand_cc = "no-cache" if _state["backfill"] else "public, max-age=30"
+    stand_cc = "no-cache, must-revalidate"
     if _stand_cache["payload"] is not None and now_mono < _stand_cache["expires"]:
         return JSONResponse(_stand_cache["payload"], headers={"Cache-Control": stand_cc})
 
@@ -362,7 +376,7 @@ async def api_stand() -> JSONResponse:
         "date_short": f"{now_ist.strftime('%a').upper()}, {now_ist.day} {now_ist.strftime('%b').upper()}",
         "sync_running": _state["backfill"],
         "last_sync_ist": last_sync_ist,
-        "sync_interval_minutes": settings.sync_interval_minutes,
+        "sync_interval_minutes": max(1, round(_effective_sync_seconds() / 60)),
         "available_count": available_count,
         "total_publications": len(publications),
         "editions_count": editions_count,
@@ -371,7 +385,7 @@ async def api_stand() -> JSONResponse:
         "publications": publications,
     }
     _stand_cache["payload"] = payload
-    _stand_cache["expires"] = now_mono + 60.0
+    _stand_cache["expires"] = now_mono + 5.0
     return JSONResponse(payload, headers={"Cache-Control": stand_cc})
 
 
