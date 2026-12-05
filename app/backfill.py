@@ -31,8 +31,10 @@ _OTHER_EDITIONS = {
     "jammu", "jalandhar", "haryana", "gurgaon", "amritsar", "uttrakhand", "west up",
     "east up", "thane", "sambalpur", "jeypore", "anantapur", "tadepalligudem", "kottayam",
     "kollam", "kannur", "thiruvananthapuram", "dharmapuri", "nagapattinam", "villupuram",
-    "vellore", "tirunelveli", "tiruchy", "vizag", "rajahmundry", "nellore", "karimnagar",
-    "ananthapur",
+    "vellore", "tirunelveli", "tiruchy", "tiruchirappalli", "trichy", "vizag", "rajahmundry",
+    "nellore", "karimnagar", "ananthapur", "mangalore", "hubli", "belgaum", "kalaburagi",
+    "shivamogga", "salem", "erode", "thrissur", "palakkad", "malappuram", "amaravati",
+    "nagercoil", "puducherry", "pondicherry",
 }
 
 _NON_WANTED_PAPERS = (
@@ -48,7 +50,7 @@ _NON_WANTED_PAPERS = (
     "cricket today", "review of books", "all about history", "discovery of bharat",
     "enterprise it", "corporate tycoons", "yojana", "pratiyogita",
     "newspapers list", "newspaper list", "magazines list", "magazine list", "paid newspapers",
-    "daily guardian",
+    "daily guardian", "hindi editorial", "hindi editorials",
 )
 
 _NON_NEWS_CHANNELS = (
@@ -96,6 +98,8 @@ def _should_skip_prefilter(meta: dict, since: date, until: date | None) -> str |
         if any(bad in ch_norm for bad in _NON_NEWS_CHANNELS):
             return "non-newspaper channel"
         if any(p in norm_fn for p in _NON_WANTED_PAPERS) and not matcher.classify("", fn).matched:
+            return "non-wanted publication"
+        if "hindi" in words and any(tok in words for tok in ("editorial", "editorials")) and "english" not in words:
             return "non-wanted publication"
 
     return None

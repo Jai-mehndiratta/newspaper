@@ -153,6 +153,8 @@ def classify(text: str, filename: str = "") -> Match:
     scores: dict[str, float] = {}
     hits: dict[str, list[str]] = {}
     for canonical, alias_list in aliases.items():
+        if canonical == "English Editorial" and _count("hindi", name, allow_digits=True) and not _count("english", name, allow_digits=True):
+            continue
         score = 0.0
         found: list[str] = []
         for alias in alias_list:
